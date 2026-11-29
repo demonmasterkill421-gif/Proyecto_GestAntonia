@@ -4,6 +4,8 @@ const R = "/api/reservas";
 
 // Agenda
 export const obtenerAgenda = (fecha, local) => api.get(`${R}/agenda/`, { params: { fecha, local } });
+// Mi agenda: el día de la especialista que inició sesión (solo lectura)
+export const obtenerMiAgenda = (fecha) => api.get(`${R}/mi-agenda/`, { params: { fecha } });
 
 // Reservas
 export const listarReservas = (filtros) => api.get(`${R}/reservas/`, { params: filtros });

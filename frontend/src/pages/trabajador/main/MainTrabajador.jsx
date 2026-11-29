@@ -3,7 +3,7 @@ import { TituloAnimado } from "../../../components/TituloAnimado";
 import { PanelAtajo } from "../../../components/PanelAtajo";
 import { useTitulo } from "../../../hooks/useTitulo";
 
-import { QrCode } from "lucide-react";
+import { CalendarDays, QrCode } from "lucide-react";
 
 const RUTA_ASISTENCIA = "/mi-asistencia";
 
@@ -22,6 +22,13 @@ export function MainTrabajador() {
           ruta={RUTA_ASISTENCIA}
           icono={QrCode}
           destacado
+        />
+        <PanelAtajo
+          titulo="Mi agenda"
+          descripcion="Revisa tus reservas de hoy y de mañana"
+          boton="Ver"
+          ruta="/especialista/agenda"
+          icono={CalendarDays}
         />
       </div>
     </Sidebar>

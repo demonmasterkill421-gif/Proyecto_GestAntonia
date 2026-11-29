@@ -6,7 +6,7 @@ se monta en /api/ (sus rutas son ventas/..., así que no se pisan).
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from .api_views import (AgendaView, ClienteViewSet, EspecialistaViewSet, LocalViewSet, ReservaViewSet,
+from .api_views import (AgendaView, ClienteViewSet, EspecialistaViewSet, LocalViewSet, MiAgendaView, ReservaViewSet,
                         ServicioViewSet)
 
 router = DefaultRouter()
@@ -18,4 +18,5 @@ router.register("especialistas", EspecialistaViewSet, basename="api-especialista
 
 urlpatterns = [
     path("agenda/", AgendaView.as_view(), name="api-agenda"),
+    path("mi-agenda/", MiAgendaView.as_view(), name="api-mi-agenda"),
 ] + router.urls

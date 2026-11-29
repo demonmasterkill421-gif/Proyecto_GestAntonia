@@ -66,3 +66,54 @@ def armar_agenda(local, fecha):
         bloques.append({"inicio": hora, "fin": fin, "celdas": celdas})
         hora = fin
     return especialistas, bloques
+
+
+def armar_mi_agenda(especialista, fecha):
+    """Día de una especialista para «Mi agenda»: tramos seguidos en vez de celdas de 30 min.
+
+    Recorre su jornada (su horario o, si no tiene, el horario de atención) en bloques de 30 min y junta
+    los bloques seguidos que son iguales: una reserva de 2 h sale como un solo tramo, igual que un
+    rato libre o el desayuno. Devuelve (reservas_del_dia, tramos); cada tramo es un dict con
+    "tipo" (RESERVA, LIBRE o el tipo de bloqueo), "inicio", "fin" y, si es reserva, "reserva".
+    """
+    reservas = list(
+        Reserva.objects.filter(especialista=especialista, inicio__date=fecha)
+        .exclude(estado__in=Reserva.LIBERAN_HORARIO)
+        .select_related("cliente", "servicio")
+        .prefetch_related("lineas_adicionales__servicio")
+        .order_by("inicio")
+    )
+    especialista._horario_cache = HorarioEspecialista.objects.filter(especialista=especialista).first()
+    especialista._asistencia_cache = asistencia_de_hoy(especialista, fecha)
+    bloqueados = tramos_bloqueados(especialista, fecha)
+
+    # Jornada: su horario si lo tiene; si no, el horario de atención del local
+    h = especialista._horario_cache
+    desde, hasta = (h.hora_inicio, h.hora_termino) if h else (APERTURA, CIERRE)
+    hora = timezone.make_aware(datetime.combine(fecha, desde))
+    limite = timezone.make_aware(datetime.combine(fecha, hasta))
+    if h is None:
+        limite += BLOQUE                   # el último bloque de atención es el de las 20:00
+    if reservas:                           # una reserva fuera de su jornada también se muestra
+        hora = min(hora, _media_hora_anterior(timezone.localtime(reservas[0].inicio)))
+        limite = max(limite, max(timezone.localtime(r.fin) for r in reservas))
+
+    tramos = []
+    while hora < limite:
+        fin = hora + BLOQUE
+        reserva = next((r for r in reservas if r.inicio < fin and r.fin > hora), None)
+        if reserva:
+            tipo = "RESERVA"
+        else:
+            tipo = next((t for t_ini, t_fin, t in bloqueados if t_ini < fin and t_fin > hora), "LIBRE")
+        anterior = tramos[-1] if tramos else None
+        if anterior and anterior["tipo"] == tipo and anterior.get("reserva") is reserva:
+            anterior["fin"] = fin          # mismo tramo: se alarga
+        else:
+            tramos.append({"tipo": tipo, "inicio": hora, "fin": fin, "reserva": reserva})
+        hora = fin
+
+    for t in tramos:                       # la reserva muestra su hora real, no la del bloque
+        if t["reserva"]:
+            t["inicio"], t["fin"] = t["reserva"].inicio, t["reserva"].fin
+    return reservas, tramos

@@ -4,7 +4,7 @@ Sigue el patrón de la app ventas (ViewSet + serializer + permisos por rol y por
 Autenticación: JWT (Authorization: Bearer <token> de /api/login/), configurado en settings.REST_FRAMEWORK.
 
 Regla RF-22: la recepcionista solo ve y agenda en su local (user.local); la administradora ve todos
-y puede filtrar con ?local=<id>. La trabajadora no tiene acceso (403).
+y puede filtrar con ?local=<id>. La trabajadora no agenda (403): solo consulta su propio día en mi-agenda/.
 """
 from datetime import date
 
@@ -22,11 +22,11 @@ from catalogo.models import Servicio
 from locales.models import Local
 from usuarios.models import Usuario
 
-from .agenda import armar_agenda
+from .agenda import armar_agenda, armar_mi_agenda
 from .horarios import TEXTOS as TEXTOS_BLOQUEO, estado_de_hoy
 from .forms_especialistas import reservas_futuras
 from .models import Cliente, Reserva
-from .permissions import EsAdministrador, EsRecepcionista, LecturaRecepcionEscrituraAdmin, MismoLocal
+from .permissions import EsAdministrador, EsRecepcionista, EsTrabajador, LecturaRecepcionEscrituraAdmin, MismoLocal
 from .serializers import (CancelarSerializer, ClienteSerializer, EspecialistaSerializer, EstadoSerializer,
                           LocalSerializer, ObservacionSerializer, ReprogramarSerializer, ReservaSerializer, ServicioSerializer,
                           errores_del_modelo)
@@ -116,6 +116,64 @@ class AgendaView(APIView):
                 .select_related("local", "cliente", "especialista", "servicio")
                 .prefetch_related("lineas_adicionales__servicio"),
                 many=True).data,
+        })
+
+
+# ------------------------------------------------------------------ mi agenda (especialista)
+def _hhmm(dt):
+    return timezone.localtime(dt).strftime("%H:%M")
+
+
+class MiAgendaView(APIView):
+    """GET /api/reservas/mi-agenda/?fecha=AAAA-MM-DD → el día de la especialista que inició sesión.
+
+    Solo lectura y solo sus propias reservas. No incluye el teléfono de las clientas: para
+    confirmar o cambiar una reserva está recepción.
+    """
+    permission_classes = [IsAuthenticated, EsTrabajador]
+
+    def get(self, request):
+        fecha = _leer_fecha(request.query_params.get("fecha"), por_defecto=timezone.localdate())
+        yo = request.user
+        reservas, tramos = armar_mi_agenda(yo, fecha)
+        horario = yo._horario_cache
+        return Response({
+            "fecha": fecha.isoformat(),
+            "especialista": {"nombre": yo.get_full_name() or yo.email,
+                             "local": yo.local.nombre if yo.local else None},
+            "horario": horario.texto if horario else None,
+            "asistencia": estado_de_hoy(yo) if fecha == timezone.localdate() else None,
+            "resumen": {
+                "reservas": len(reservas),
+                "desde": _hhmm(reservas[0].inicio) if reservas else None,
+                "hasta": _hhmm(max(r.fin for r in reservas)) if reservas else None,
+                "minutos": sum(r.duracion_total for r in reservas),
+            },
+            "tramos": [
+                {
+                    "tipo": t["tipo"],              # RESERVA, LIBRE, DESAYUNO, FUERA_HORARIO, EN_COLACION, SE_RETIRO
+                    "texto": "Libre" if t["tipo"] == "LIBRE" else TEXTOS_BLOQUEO.get(t["tipo"], ""),
+                    "inicio": _hhmm(t["inicio"]),
+                    "fin": _hhmm(t["fin"]),
+                    "reserva": None if t["reserva"] is None else {
+                        "id": t["reserva"].pk,
+                        "cliente_nombre": t["reserva"].cliente.nombre,
+                        "cliente_observacion": t["reserva"].cliente.observacion,
+                        "servicio_nombre": t["reserva"].servicios_nombre,
+                        "duracion_total": t["reserva"].duracion_total,
+                        "estado": t["reserva"].estado,
+                        "estado_nombre": t["reserva"].get_estado_display(),
+                    },
+                }
+                for t in tramos
+            ],
+            # Suspendidas, «No llegó» y lista de espera de ese día: su horario quedó libre
+            "sin_horario": [
+                {"hora": _hhmm(r.inicio), "cliente_nombre": r.cliente.nombre,
+                 "servicio_nombre": r.servicios_nombre, "estado": r.estado, "estado_nombre": r.get_estado_display()}
+                for r in Reserva.objects.filter(especialista=yo, inicio__date=fecha, estado__in=Reserva.LIBERAN_HORARIO)
+                .select_related("cliente", "servicio").prefetch_related("lineas_adicionales__servicio").order_by("inicio")
+            ],
         })
 
 
