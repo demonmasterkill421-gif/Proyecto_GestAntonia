@@ -16,7 +16,7 @@ from django.utils import timezone
 from usuarios.models import Usuario
 
 from .horarios import asistencia_de_hoy, tramos_bloqueados
-from .models import HorarioEspecialista, Reserva
+from .models import AusenciaEspecialista, HorarioEspecialista, Reserva
 from .views import APERTURA, BLOQUE, CIERRE, _media_hora_anterior
 
 
@@ -24,7 +24,8 @@ def armar_agenda(local, fecha):
     """Devuelve (especialistas, bloques).
 
     Cada bloque: {"inicio", "fin", "celdas": [(especialista, reserva|None, bloqueo|None)]}, donde
-    bloqueo es DESAYUNO, FUERA_HORARIO, EN_COLACION o SE_RETIRO (solo en celdas sin reserva).
+    bloqueo es AUSENTE, DESAYUNO, FUERA_HORARIO, EN_COLACION o SE_RETIRO (solo en celdas sin reserva).
+    Si la especialista falta ese día, sus reservas siguen en su columna para avisar a las clientas.
     """
     reservas = list(
         Reserva.objects.filter(local=local, inicio__date=fecha)
@@ -41,9 +42,12 @@ def armar_agenda(local, fecha):
     )
     # Horario y asistencia de hoy, precargados (una consulta para todas las especialistas)
     horarios = {h.especialista_id: h for h in HorarioEspecialista.objects.filter(especialista__in=especialistas)}
+    faltas = {a.especialista_id: a for a in AusenciaEspecialista.objects.filter(especialista__in=especialistas,
+                                                                                 fecha=fecha)}
     tramos = {}
     for esp in especialistas:
         esp._horario_cache = horarios.get(esp.pk)
+        esp._ausencias_cache = {fecha: faltas[esp.pk]} if esp.pk in faltas else {}
         esp._asistencia_cache = asistencia_de_hoy(esp, fecha)
         tramos[esp.pk] = tramos_bloqueados(esp, fecha)
 

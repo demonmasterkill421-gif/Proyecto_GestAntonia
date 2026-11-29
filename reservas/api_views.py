@@ -23,11 +23,11 @@ from locales.models import Local
 from usuarios.models import Usuario
 
 from .agenda import armar_agenda, armar_mi_agenda
-from .horarios import TEXTOS as TEXTOS_BLOQUEO, estado_de_hoy
+from .horarios import TEXTOS as TEXTOS_BLOQUEO, ausencia_del_dia, estado_de_hoy
 from .forms_especialistas import reservas_futuras
-from .models import Cliente, Reserva
+from .models import AusenciaEspecialista, Cliente, Reserva
 from .permissions import EsAdministrador, EsRecepcionista, EsTrabajador, LecturaRecepcionEscrituraAdmin, MismoLocal
-from .serializers import (CancelarSerializer, ClienteSerializer, EspecialistaSerializer, EstadoSerializer,
+from .serializers import (AusenciaSerializer, CancelarSerializer, ClienteSerializer, EspecialistaSerializer, EstadoSerializer,
                           LocalSerializer, ObservacionSerializer, ReprogramarSerializer, ReservaSerializer, ServicioSerializer,
                           errores_del_modelo)
 from .views_clientes import normalizar_telefono
@@ -78,7 +78,10 @@ class AgendaView(APIView):
                 {"id": e.pk, "nombre": e.get_full_name() or e.email, "activa": e.is_active,
                  # Horario planificado y, solo si la agenda es de hoy, su asistencia del día
                  "horario": e._horario_cache.texto if e._horario_cache else None,
-                 "asistencia": estado_de_hoy(e) if fecha == timezone.localdate() else None}
+                 "asistencia": estado_de_hoy(e) if fecha == timezone.localdate() else None,
+                 # Falta registrada ese día (su columna queda bloqueada como «Ausente»)
+                 "ausencia": ({"id": e._ausencias_cache[fecha].pk, "motivo": e._ausencias_cache[fecha].motivo}
+                              if fecha in e._ausencias_cache else None)}
                 for e in especialistas
             ],
             "bloques": [
@@ -109,6 +112,14 @@ class AgendaView(APIView):
                 }
                 for b in bloques
             ],
+            # Reservas de especialistas que faltan ese día: hay que avisar a cada clienta y reprogramar o suspender
+            "por_avisar": ReservaSerializer(
+                Reserva.objects.filter(local=local, inicio__date=fecha,
+                                       especialista__in=[e for e in especialistas if fecha in e._ausencias_cache])
+                .exclude(estado__in=Reserva.LIBERAN_HORARIO)
+                .select_related("local", "cliente", "especialista", "servicio")
+                .prefetch_related("lineas_adicionales__servicio").order_by("inicio"),
+                many=True).data,
             # Reservas del día que no ocupan horario (suspendidas, «No llegó» y lista de espera):
             # no van en la grilla porque su horario quedó libre, pero se listan para verlas.
             "sin_horario": ReservaSerializer(
@@ -143,6 +154,7 @@ class MiAgendaView(APIView):
                              "local": yo.local.nombre if yo.local else None},
             "horario": horario.texto if horario else None,
             "asistencia": estado_de_hoy(yo) if fecha == timezone.localdate() else None,
+            "ausencia": {"motivo": ausencia.motivo} if (ausencia := ausencia_del_dia(yo, fecha)) else None,
             "resumen": {
                 "reservas": len(reservas),
                 "desde": _hhmm(reservas[0].inicio) if reservas else None,
@@ -363,6 +375,45 @@ class LocalViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = LocalSerializer
     permission_classes = [IsAuthenticated, EsRecepcionista]
     queryset = Local.objects.order_by("nombre")
+
+
+# ------------------------------------------------------------------ faltas de especialistas
+class AusenciaViewSet(viewsets.ModelViewSet):
+    """
+    GET    /api/reservas/ausencias/?fecha=&especialista=   faltas registradas
+    POST   /api/reservas/ausencias/   {"especialista": id, "fecha": "AAAA-MM-DD", "motivo": "..."}
+           → 201 con la falta y "afectadas": sus reservas de ese día, para avisar a las clientas
+    DELETE /api/reservas/ausencias/<id>/   quita la falta (se marcó por error): el día vuelve a quedar libre
+    Recepción solo ve y marca faltas de especialistas de su local; la administradora, de todos.
+    """
+    serializer_class = AusenciaSerializer
+    permission_classes = [IsAuthenticated, EsRecepcionista]
+    http_method_names = ["get", "post", "delete", "head", "options"]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = AusenciaEspecialista.objects.select_related("especialista", "registrada_por")
+        if not user.es_administrador:
+            qs = qs.filter(especialista__local=user.local)
+        params = self.request.query_params
+        if params.get("fecha"):
+            qs = qs.filter(fecha=_leer_fecha(params["fecha"]))
+        if params.get("especialista", "").isdigit():
+            qs = qs.filter(especialista_id=int(params["especialista"]))
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(registrada_por=self.request.user)
+
+    def create(self, request, *args, **kwargs):
+        respuesta = super().create(request, *args, **kwargs)
+        falta = AusenciaEspecialista.objects.get(pk=respuesta.data["id"])
+        afectadas = (Reserva.objects.filter(especialista=falta.especialista, inicio__date=falta.fecha)
+                     .exclude(estado__in=Reserva.LIBERAN_HORARIO)
+                     .select_related("local", "cliente", "especialista", "servicio")
+                     .prefetch_related("lineas_adicionales__servicio").order_by("inicio"))
+        respuesta.data["afectadas"] = ReservaSerializer(afectadas, many=True).data
+        return respuesta
 
 
 # ------------------------------------------------------------------ especialistas

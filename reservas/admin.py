@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Cliente, EspecialistaServicio, HorarioEspecialista, Reserva, ServicioAdicional
+from .models import AusenciaEspecialista, Cliente, EspecialistaServicio, HorarioEspecialista, Reserva, ServicioAdicional
 
 
 @admin.register(Cliente)
@@ -32,3 +32,10 @@ class EspecialistaServicioAdmin(admin.ModelAdmin):
 @admin.register(HorarioEspecialista)
 class HorarioEspecialistaAdmin(admin.ModelAdmin):
     list_display = ("especialista", "hora_inicio", "hora_termino", "desayuno_inicio", "desayuno_fin")
+
+
+@admin.register(AusenciaEspecialista)
+class AusenciaEspecialistaAdmin(admin.ModelAdmin):
+    list_display = ("especialista", "fecha", "motivo", "registrada_por")
+    list_filter = ("fecha",)
+    search_fields = ("especialista__first_name", "especialista__last_name", "motivo")

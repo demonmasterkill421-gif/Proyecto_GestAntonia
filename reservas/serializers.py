@@ -21,7 +21,7 @@ from usuarios.models import Usuario
 
 from .disponibilidad import horarios_libres_cercanos
 from .forms_especialistas import EspecialistaForm
-from .models import Cliente, EspecialistaServicio, HorarioEspecialista, Reserva
+from .models import AusenciaEspecialista, Cliente, EspecialistaServicio, HorarioEspecialista, Reserva
 from .views_clientes import normalizar_telefono
 
 _FECHA_HORA = serializers.DateTimeField()
@@ -157,6 +157,44 @@ class ReservaSerializer(serializers.ModelSerializer):
         reserva.guardar_adicionales(adicionales)
         del reserva._adicionales
         return reserva
+
+
+class AusenciaSerializer(serializers.ModelSerializer):
+    """Falta de una especialista en un día (la marcan recepción o administración)."""
+    especialista_nombre = serializers.SerializerMethodField()
+    registrada_por_nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AusenciaEspecialista
+        fields = ["id", "especialista", "especialista_nombre", "fecha", "motivo", "registrada_por_nombre", "creada"]
+        read_only_fields = ["creada"]
+        # La regla «una falta por día» se valida abajo con un mensaje claro
+        validators = []
+
+    def get_especialista_nombre(self, obj):
+        return obj.especialista.get_full_name() or obj.especialista.email
+
+    def get_registrada_por_nombre(self, obj):
+        u = obj.registrada_por
+        return (u.get_full_name() or u.email) if u else None
+
+    def validate_especialista(self, especialista):
+        if especialista.rol != Usuario.Rol.TRABAJADOR:
+            raise serializers.ValidationError("Elige una especialista.")
+        user = self.context["request"].user
+        if not user.es_administrador and especialista.local_id != user.local_id:
+            raise serializers.ValidationError("La especialista es de otro local.")
+        return especialista
+
+    def validate_fecha(self, fecha):
+        if fecha < timezone.localdate():
+            raise serializers.ValidationError("No se puede marcar una falta en un día que ya pasó.")
+        return fecha
+
+    def validate(self, attrs):
+        if AusenciaEspecialista.objects.filter(especialista=attrs["especialista"], fecha=attrs["fecha"]).exists():
+            raise serializers.ValidationError({"fecha": "Ya tiene una falta registrada ese día."})
+        return attrs
 
 
 class ReprogramarSerializer(serializers.Serializer):

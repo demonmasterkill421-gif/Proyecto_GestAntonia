@@ -1,6 +1,7 @@
 """Horario de trabajo y asistencia de hoy: cuándo no se puede agendar a una especialista (Edson).
 
-Dos fuentes, combinadas:
+Tres fuentes, combinadas:
+  0. Falta (AusenciaEspecialista): si la especialista falta ese día, el día completo queda bloqueado.
   1. Horario planificado (HorarioEspecialista): inicio, término y desayuno, igual todos los días.
      Sirve para cualquier fecha, también las futuras.
   2. Asistencia de HOY (app asistencia, solo lectura): si la especialista está en colación ahora,
@@ -20,8 +21,9 @@ DESAYUNO = "DESAYUNO"
 FUERA_HORARIO = "FUERA_HORARIO"
 EN_COLACION = "EN_COLACION"
 SE_RETIRO = "SE_RETIRO"
+AUSENTE = "AUSENTE"
 TEXTOS = {DESAYUNO: "Desayuno", FUERA_HORARIO: "Fuera de horario", EN_COLACION: "En colación",
-          SE_RETIRO: "Se retiró"}
+          SE_RETIRO: "Se retiró", AUSENTE: "Ausente"}
 
 
 def _horario(especialista):
@@ -30,6 +32,14 @@ def _horario(especialista):
     if hasattr(especialista, "_horario_cache"):
         return especialista._horario_cache
     return HorarioEspecialista.objects.filter(especialista=especialista).first()
+
+
+def ausencia_del_dia(especialista, dia):
+    """Falta registrada de la especialista ese día, o None. La agenda la deja precargada en _ausencias_cache."""
+    if hasattr(especialista, "_ausencias_cache"):
+        return especialista._ausencias_cache.get(dia)
+    from .models import AusenciaEspecialista
+    return AusenciaEspecialista.objects.filter(especialista=especialista, fecha=dia).first()
 
 
 def _a_fecha(dia, hora):
@@ -63,6 +73,9 @@ def asistencia_de_hoy(especialista, dia=None):
 
 def tramos_bloqueados(especialista, dia, con_asistencia=True):
     """Lista de (inicio, fin, tipo) en que no se puede agendar a la especialista ese día."""
+    if ausencia_del_dia(especialista, dia):
+        # Falta: todo el día es un solo tramo bloqueado (el horario y la asistencia ya no importan)
+        return [(_a_fecha(dia, datetime.min.time()), _a_fecha(dia, datetime.max.time()), AUSENTE)]
     tramos = []
     h = _horario(especialista)
     if h:
@@ -96,6 +109,9 @@ def motivo_bloqueo(especialista, inicio, fin, con_asistencia=True):
     if tipo is None:
         return None
     nombre = especialista.first_name or especialista.get_full_name() or "La especialista"
+    if tipo == AUSENTE:
+        dia = timezone.localtime(inicio).date()
+        return f"{nombre} tiene registrada una falta el {dia:%d/%m}. Elige otra especialista u otro día."
     h = _horario(especialista)
     if tipo == DESAYUNO:
         return (f"{nombre} está en desayuno de {h.desayuno_inicio:%H:%M} a {h.desayuno_fin:%H:%M}. "

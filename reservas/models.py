@@ -340,3 +340,28 @@ class HorarioEspecialista(models.Model):
         if errores:
             raise ValidationError(errores)
 
+
+
+class AusenciaEspecialista(models.Model):
+    """Día en que la especialista falta (Edson). Bloquea su agenda todo ese día.
+
+    La marcan recepción o la administradora, también por adelantado. Sus reservas de ese día no
+    se borran ni se suspenden solas: quedan en la agenda para avisar a cada clienta por WhatsApp y
+    reprogramarla o suspenderla. Si se marcó por error, se quita y el día vuelve a quedar disponible.
+    """
+    especialista = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ausencias",
+                                     limit_choices_to={"rol": "TRAB"}, verbose_name="especialista")
+    fecha = models.DateField("fecha")
+    motivo = models.CharField("motivo", max_length=200, blank=True, help_text="Ej.: licencia médica, avisó que no viene.")
+    registrada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name="ausencias_registradas", verbose_name="registrada por")
+    creada = models.DateTimeField("registrada el", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "falta de especialista"
+        verbose_name_plural = "faltas de especialistas"
+        ordering = ["-fecha"]
+        constraints = [models.UniqueConstraint(fields=["especialista", "fecha"], name="una_falta_por_dia")]
+
+    def __str__(self):
+        return f"{self.especialista} · falta el {self.fecha:%d/%m/%Y}"

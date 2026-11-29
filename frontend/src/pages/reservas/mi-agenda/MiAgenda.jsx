@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, Coffee, Info, TriangleAlert } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, Coffee, Info, TriangleAlert, UserX } from "lucide-react";
 import { obtenerMiAgenda } from "../../../api/reservas.api";
 import { useTitulo } from "../../../hooks/useTitulo";
 import { Sidebar } from "../../../components/Sidebar";
@@ -11,6 +11,7 @@ import { estadoDe } from "../comun/estados";
 // (una reserva de 2 h es un solo tramo), así se lee bien también en el celular.
 
 const ESTILO_BLOQUEO = {
+  AUSENTE: "bg-rose-50 border-rose-400 text-rose-800",
   DESAYUNO: "bg-amber-50 border-amber-300 text-amber-800",
   FUERA_HORARIO: "bg-gray-100 border-gray-300 text-gray-500",
   EN_COLACION: "bg-orange-50 border-orange-400 text-orange-800",
@@ -95,7 +96,7 @@ export function MiAgenda() {
                 <Clock size={14} aria-hidden="true" />
                 {datos.horario ?? "Sin horario definido"}
               </span>
-              {datos.asistencia && (
+              {datos.asistencia && !datos.ausencia && (
                 <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${ESTILO_ASISTENCIA[datos.asistencia.tipo]}`}>
                   {datos.asistencia.texto}
                 </span>
@@ -132,14 +133,20 @@ export function MiAgenda() {
               <CalendarDays className="mt-1 h-8 w-8 shrink-0" aria-hidden="true" />
               <div>
                 <p className="text-sm opacity-90">{mayuscula(fechaLarga(fecha))}</p>
-                {resumen.reservas ? (
+                {datos.ausencia ? (
+                  <p className="text-xl font-bold">
+                    {cuando} tienes registrada una falta{datos.ausencia.motivo ? ` (${datos.ausencia.motivo})` : ""}
+                  </p>
+                ) : resumen.reservas ? (
                   <p className="text-xl font-bold">
                     {cuando} tienes {resumen.reservas} {resumen.reservas === 1 ? "reserva" : "reservas"}, de {resumen.desde} a {resumen.hasta}
                   </p>
                 ) : (
                   <p className="text-xl font-bold">{cuando} no tienes reservas</p>
                 )}
-                {resumen.reservas > 0 && (
+                {datos.ausencia ? (
+                  <p className="text-sm opacity-90">Recepción se encarga de avisar a tus clientas de ese día.</p>
+                ) : resumen.reservas > 0 && (
                   <p className="text-sm opacity-90">{textoDuracion(resumen.minutos)} de atención</p>
                 )}
               </div>
@@ -192,6 +199,7 @@ export function MiAgenda() {
                     {horas}
                     <div className={`flex flex-1 items-center gap-2 rounded-2xl border p-3 font-semibold ${ESTILO_BLOQUEO[t.tipo] ?? ESTILO_BLOQUEO.FUERA_HORARIO}`}>
                       {t.tipo === "DESAYUNO" && <Coffee size={16} aria-hidden="true" />}
+                      {t.tipo === "AUSENTE" && <UserX size={16} aria-hidden="true" />}
                       {t.texto}
                     </div>
                   </li>
