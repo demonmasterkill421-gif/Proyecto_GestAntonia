@@ -14,6 +14,15 @@ import { CARGOS, leerPorcentaje, mensajeGeneral, mostrarPorcentaje, textoError }
 
 const VACIO = { nombre: "", apellido: "", email: "", local: "", cargo: "", porcentaje_comision: "0", clave: "" };
 
+const HORARIO_VACIO = { hora_inicio: "", hora_termino: "", desayuno_inicio: "", desayuno_fin: "" };
+const CAMPOS_HORARIO = [
+  ["hora_inicio", "Inicio de la jornada"],
+  ["hora_termino", "Término de la jornada"],
+  ["desayuno_inicio", "Inicio del desayuno"],
+  ["desayuno_fin", "Fin del desayuno"],
+];
+const hhmm = (valor) => (valor ? String(valor).slice(0, 5) : ""); // "09:00:00" -> "09:00"
+
 const ESTILO_CAMPO =
   "min-h-11 w-full rounded-lg border bg-white px-3 text-lg focus:border-[#b5368f] focus:outline-none";
 
@@ -45,6 +54,8 @@ export function FormEspecialista() {
   const [asignados, setAsignados] = useState([]); // [{ servicio: 3, nombre: "Manicura", porcentaje: "12" }]
   const [porAgregar, setPorAgregar] = useState(""); // servicio elegido en el desplegable
   const [erroresFila, setErroresFila] = useState({}); // { idServicio: "mensaje" } junto a cada comisión
+  // Horario de trabajo (igual todos los días). Vacío = se puede agendar en todo el horario del local.
+  const [horario, setHorario] = useState(HORARIO_VACIO);
 
   useEffect(() => {
     listarLocales().then(({ data }) => setLocales(data)).catch(() => setLocales([]));
@@ -65,6 +76,11 @@ export function FormEspecialista() {
           porcentaje_comision: mostrarPorcentaje(data.porcentaje_comision),
           clave: "",
         });
+        setHorario(
+          data.horario
+            ? Object.fromEntries(Object.keys(HORARIO_VACIO).map((k) => [k, hhmm(data.horario[k])]))
+            : HORARIO_VACIO,
+        );
         setAsignados(
           (data.servicios ?? []).map((s) => ({
             servicio: s.servicio,
@@ -142,6 +158,10 @@ export function FormEspecialista() {
       porcentaje_comision: base.valor,
       local: datos.local ? Number(datos.local) : null,
       servicios: asignados.map((a) => ({ servicio: a.servicio, porcentaje_comision: filas[a.servicio].valor })),
+      // Sin horas = sin horario; el desayuno vacío se manda como null
+      horario: Object.values(horario).some(Boolean)
+        ? Object.fromEntries(Object.entries(horario).map(([k, v]) => [k, v || null]))
+        : null,
     };
     if (!esNueva) delete envio.clave;            // la clave solo se pide al crear
     try {
@@ -341,6 +361,41 @@ export function FormEspecialista() {
               </table>
             )}
             {errorServicios && <p className="mt-2 text-sm text-red-700" role="alert">{errorServicios}</p>}
+          </fieldset>
+
+          {/* Horario de trabajo: la agenda no deja agendar fuera de él ni en el desayuno */}
+          <fieldset className="mb-4 min-w-0 rounded-lg border border-gray-200 p-4">
+            <legend className="px-1 font-semibold text-[#1f1218]">Horario de trabajo</legend>
+            <p className="mb-3 text-sm text-gray-500">
+              Igual todos los días. En la agenda, el desayuno y las horas fuera del horario quedan bloqueados.
+              Si lo dejas vacío, se puede agendar en todo el horario del local.
+            </p>
+            <div className="grid gap-x-4 sm:grid-cols-2">
+              {CAMPOS_HORARIO.map(([campo, etiqueta]) => (
+                <Campo key={campo} id={campo} etiqueta={etiqueta} error={errores.horario?.[campo]}>
+                  <input
+                    id={campo}
+                    type="time"
+                    step="900"
+                    value={horario[campo]}
+                    onChange={(ev) => setHorario({ ...horario, [campo]: ev.target.value })}
+                    className={`${ESTILO_CAMPO} ${errores.horario?.[campo] ? "border-red-400" : "border-gray-300"}`}
+                  />
+                </Campo>
+              ))}
+            </div>
+            {Object.values(horario).some(Boolean) && (
+              <button
+                type="button"
+                onClick={() => setHorario(HORARIO_VACIO)}
+                className="min-h-11 cursor-pointer rounded-lg px-2 text-sm text-[#b5368f] hover:underline"
+              >
+                Quitar horario
+              </button>
+            )}
+            {typeof errores.horario === "string" || Array.isArray(errores.horario) ? (
+              <p className="mt-1 text-sm text-red-700">{textoError(errores.horario)}</p>
+            ) : null}
           </fieldset>
 
           {esNueva && (

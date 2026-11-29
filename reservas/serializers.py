@@ -6,6 +6,8 @@ Aquí solo se traducen datos JSON ↔ objetos y se llama a esa lógica:
   - Horarios sugeridos ante un tope: disponibilidad.horarios_libres_cercanos().
   - Cliente: normalizar_telefono() de views_clientes (conserva el + inicial) y consentimiento obligatorio.
   - Especialista: EspecialistaForm (clave segura, local obligatorio, no cambiar de local con reservas futuras).
+  - Reserva con varios servicios: servicios_adicionales (misma especialista, seguidos; dura la suma).
+  - Horario de la especialista: HorarioEspecialista (inicio, término y desayuno), anidado en Especialista.
 """
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -19,14 +21,14 @@ from usuarios.models import Usuario
 
 from .disponibilidad import horarios_libres_cercanos
 from .forms_especialistas import EspecialistaForm
-from .models import Cliente, EspecialistaServicio, Reserva
+from .models import Cliente, EspecialistaServicio, HorarioEspecialista, Reserva
 from .views_clientes import normalizar_telefono
 
 _FECHA_HORA = serializers.DateTimeField()
 
 
 # ------------------------------------------------------------------ utilidades
-def errores_del_modelo(error, especialista=None, servicio=None, inicio=None):
+def errores_del_modelo(error, especialista=None, servicio=None, inicio=None, duracion_min=None):
     """Pasa un ValidationError de Django al formato de DRF.
 
     Si el error es un tope de horario (marca el campo «inicio»), agrega los horarios libres
@@ -39,7 +41,8 @@ def errores_del_modelo(error, especialista=None, servicio=None, inicio=None):
         datos = {"detail": error.messages}
     if "inicio" in datos and especialista and servicio and inicio:
         datos["sugerencias"] = [_FECHA_HORA.to_representation(h)
-                                for h in horarios_libres_cercanos(especialista, servicio, inicio)]
+                                for h in horarios_libres_cercanos(especialista, servicio, inicio,
+                                                                  duracion_min=duracion_min)]
     return datos
 
 
@@ -111,18 +114,24 @@ class ReservaSerializer(serializers.ModelSerializer):
     cliente_telefono = serializers.CharField(source="cliente.telefono", read_only=True)
     cliente_observacion = serializers.CharField(source="cliente.observacion", read_only=True)
     especialista_nombre = serializers.SerializerMethodField()
-    servicio_nombre = serializers.CharField(source="servicio.nombre", read_only=True)
+    # Con varios servicios: «Manicura + Esmaltado permanente» (así se ve igual en la agenda y el detalle)
+    servicio_nombre = serializers.CharField(source="servicios_nombre", read_only=True)
+    servicios = serializers.SerializerMethodField()
+    duracion_total = serializers.IntegerField(read_only=True)
     estado_nombre = serializers.CharField(source="get_estado_display", read_only=True)
     ocupa_horario = serializers.BooleanField(read_only=True)
     # Al agendar solo se ofrecen especialistas activas y servicios vigentes (igual que ReservaForm).
     especialista = serializers.PrimaryKeyRelatedField(
         queryset=Usuario.objects.filter(rol=Usuario.Rol.TRABAJADOR, is_active=True))
     servicio = serializers.PrimaryKeyRelatedField(queryset=Servicio.objects.filter(activo=True))
+    servicios_adicionales = serializers.PrimaryKeyRelatedField(
+        queryset=Servicio.objects.filter(activo=True), many=True, required=False)
 
     class Meta:
         model = Reserva
         fields = ["id", "local", "local_nombre", "cliente", "cliente_nombre", "cliente_telefono", "cliente_observacion",
                   "especialista", "especialista_nombre", "servicio", "servicio_nombre",
+                  "servicios_adicionales", "servicios", "duracion_total",
                   "inicio", "fin", "estado", "estado_nombre", "ocupa_horario", "motivo_cancelacion"]
         read_only_fields = ["fin", "estado", "motivo_cancelacion"]
         extra_kwargs = {"local": {"required": False}}
@@ -130,14 +139,23 @@ class ReservaSerializer(serializers.ModelSerializer):
     def get_especialista_nombre(self, obj):
         return obj.especialista.get_full_name() or obj.especialista.email
 
+    def get_servicios(self, obj):
+        return [{"id": s.pk, "nombre": s.nombre, "duracion": s.duracion} for s in obj.servicios_lista()]
+
+    @transaction.atomic
     def create(self, validated_data):
+        adicionales = validated_data.pop("servicios_adicionales", [])
         reserva = Reserva(**validated_data)
+        reserva._adicionales = adicionales   # Reserva.clean() los usa para la duración y las reglas
         try:
-            reserva.full_clean()          # ejecuta Reserva.clean(): cero topes y especialista del local
+            reserva.full_clean()          # cero topes, especialista del local, sus servicios y su horario
         except DjangoValidationError as e:
             raise serializers.ValidationError(
-                errores_del_modelo(e, reserva.especialista, reserva.servicio, reserva.inicio))
+                errores_del_modelo(e, reserva.especialista, reserva.servicio, reserva.inicio,
+                                   duracion_min=reserva.duracion_total))
         reserva.save()
+        reserva.guardar_adicionales(adicionales)
+        del reserva._adicionales
         return reserva
 
 
@@ -169,6 +187,24 @@ class ServicioAsignadoSerializer(serializers.ModelSerializer):
         fields = ["servicio", "servicio_nombre", "porcentaje_comision"]
 
 
+class HorarioSerializer(serializers.ModelSerializer):
+    """Horario de trabajo de la especialista (igual todos los días). Las reglas están en HorarioEspecialista.clean()."""
+    texto = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = HorarioEspecialista
+        fields = ["hora_inicio", "hora_termino", "desayuno_inicio", "desayuno_fin", "texto"]
+        extra_kwargs = {"desayuno_inicio": {"required": False, "allow_null": True},
+                        "desayuno_fin": {"required": False, "allow_null": True}}
+
+    def validate(self, attrs):
+        try:
+            HorarioEspecialista(**attrs).clean()
+        except DjangoValidationError as e:
+            raise serializers.ValidationError(e.message_dict)
+        return attrs
+
+
 class EspecialistaSerializer(serializers.ModelSerializer):
     """Especialista = Usuario con rol Trabajador. La validación y el guardado los hace EspecialistaForm."""
     nombre = serializers.CharField(source="first_name", required=False)
@@ -179,6 +215,9 @@ class EspecialistaSerializer(serializers.ModelSerializer):
     clave = serializers.CharField(write_only=True, required=False, style={"input_type": "password"})
     # Servicios que realiza y su comisión en cada uno: [{"servicio": 3, "porcentaje_comision": "12"}, ...]
     servicios = ServicioAsignadoSerializer(source="servicios_asignados", many=True, required=False)
+    # Horario de trabajo: {"hora_inicio": "09:00", "hora_termino": "18:00", "desayuno_inicio": "11:00", ...}
+    # null = sin horario (se puede agendar en todo el horario del local).
+    horario = HorarioSerializer(required=False, allow_null=True)
 
     # Nombres de la API ↔ nombres de EspecialistaForm, para devolver los errores con el nombre correcto.
     _A_FORM = {"nombre": "first_name", "apellido": "last_name", "email": "email", "local": "local",
@@ -187,10 +226,11 @@ class EspecialistaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Usuario
         fields = ["id", "nombre", "apellido", "email", "local", "local_nombre", "cargo",
-                  "porcentaje_comision", "servicios", "activa", "reservas_futuras", "clave"]
+                  "porcentaje_comision", "servicios", "horario", "activa", "reservas_futuras", "clave"]
         extra_kwargs = {"email": {"validators": []}}   # lo valida el formulario (correo único)
 
     def validate(self, attrs):
+        self._horario = attrs.pop("horario", "no-viene")   # None = quitar el horario
         servicios = attrs.pop("servicios_asignados", None)
         errores_servicios = self._revisar_servicios(servicios)
         datos = {}
@@ -244,16 +284,27 @@ class EspecialistaSerializer(serializers.ModelSerializer):
             EspecialistaServicio.objects.update_or_create(
                 especialista=especialista, servicio_id=servicio_id, defaults={"porcentaje_comision": porcentaje})
 
+    def _guardar_horario(self, especialista):
+        if self._horario == "no-viene":
+            return
+        if self._horario is None:
+            HorarioEspecialista.objects.filter(especialista=especialista).delete()
+        else:
+            HorarioEspecialista.objects.update_or_create(especialista=especialista, defaults=self._horario)
+        especialista.refresh_from_db()
+
     @transaction.atomic
     def create(self, validated_data):
         especialista = self._form.save()
         self._guardar_servicios(especialista)
+        self._guardar_horario(especialista)
         return especialista
 
     @transaction.atomic
     def update(self, instance, validated_data):
         especialista = self._form.save()
         self._guardar_servicios(especialista)
+        self._guardar_horario(especialista)
         return especialista
 
     def to_representation(self, instance):

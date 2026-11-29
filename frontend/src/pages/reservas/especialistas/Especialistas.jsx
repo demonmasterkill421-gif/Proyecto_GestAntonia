@@ -124,6 +124,9 @@ export function Especialistas() {
                   <td className="px-4 py-3">
                     <span className="font-medium">{e.nombre} {e.apellido}</span>
                     <span className="block text-sm text-gray-500">{e.email}</span>
+                    <span className="block text-xs text-gray-500">
+                      {e.horario ? `Horario: ${e.horario.texto}` : "Sin horario definido"}
+                    </span>
                   </td>
                   <td className="px-4 py-3">{e.local_nombre ?? "—"}</td>
                   <td className="px-4 py-3">{etiquetaCargo(e.cargo)}</td>

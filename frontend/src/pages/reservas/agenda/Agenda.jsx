@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { TriangleAlert } from "lucide-react";
+import { Clock, Coffee, TriangleAlert } from "lucide-react";
 import { cambiarEstado, obtenerAgenda } from "../../../api/reservas.api";
 import { useAuth } from "../../../auth/AuthContext";
 import { useTitulo } from "../../../hooks/useTitulo";
@@ -14,6 +14,21 @@ import { ESTADOS, estadoDe } from "../comun/estados";
 // así las columnas no se achican hasta cortar los nombres cuando el local tiene muchas especialistas.
 const VISIBLES = 4;
 const ANCHO_HORA = "5rem";
+
+// Bloques donde no se puede agendar: por su horario (desayuno, fuera de horario) o, hoy, por su asistencia
+const ESTILO_BLOQUEO = {
+  DESAYUNO: "bg-amber-50 border-amber-300 text-amber-800",
+  FUERA_HORARIO: "bg-gray-100 border-gray-300 text-gray-500",
+  EN_COLACION: "bg-orange-50 border-orange-400 text-orange-800",
+  SE_RETIRO: "bg-gray-100 border-gray-400 text-gray-600",
+};
+// Color del estado de asistencia de hoy, bajo el nombre de la especialista
+const ESTILO_ASISTENCIA = {
+  EN_JORNADA: "bg-green-100 text-green-800",
+  EN_COLACION: "bg-orange-100 text-orange-800",
+  SE_RETIRO: "bg-gray-200 text-gray-700",
+  SIN_ENTRADA: "bg-slate-100 text-slate-600",
+};
 
 // Primer mensaje de error de la API (detail, inicio, motivo…)
 function mensajeDeError(err) {
@@ -187,6 +202,8 @@ export default function Agenda() {
             {ESTADOS.map((e) => (
               <span key={e.valor} className={`rounded-full px-2 py-1 font-semibold ${e.chip}`}>{e.nombre}</span>
             ))}
+            <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-1 font-semibold text-amber-800">Desayuno</span>
+            <span className="rounded-full border border-gray-300 bg-gray-100 px-2 py-1 font-semibold text-gray-500">Fuera de horario</span>
             <span className="text-gray-500">· Clic derecho sobre una reserva para cambiar su estado.</span>
           </div>
         </div>
@@ -223,6 +240,16 @@ export default function Agenda() {
                       className="sticky top-0 z-20 bg-[#faf9f7] py-3 px-3 font-semibold text-gray-600 border-r border-b border-gray-200 last:border-r-0 truncate"
                     >
                       {esp.nombre} {!esp.activa && <span className="text-xs text-red-500 font-normal">(inactiva)</span>}
+                      {esp.horario && (
+                        <span className="mt-1 flex items-center justify-center gap-1 text-xs font-normal text-gray-500" title={esp.horario}>
+                          <Clock size={12} aria-hidden="true" /> <span className="truncate">{esp.horario}</span>
+                        </span>
+                      )}
+                      {esp.asistencia && (
+                        <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-medium ${ESTILO_ASISTENCIA[esp.asistencia.tipo] ?? ""}`}>
+                          {esp.asistencia.texto}
+                        </span>
+                      )}
                     </th>
                   ))}
                 </tr>
@@ -235,6 +262,20 @@ export default function Agenda() {
                     </td>
 
                     {columnas.map(({ indice }) => bloque.celdas[indice]).map((celda, indexCelda) => {
+                      if (celda.estado === "BLOQUEADO") {
+                        const tipo = celda.bloqueo.tipo;
+                        return (
+                          <td key={indexCelda} className="border-r border-b border-gray-200 last:border-r-0 p-2 align-top">
+                            <div className={`h-full border-l-4 p-3 rounded text-left ${ESTILO_BLOQUEO[tipo] ?? ESTILO_BLOQUEO.FUERA_HORARIO}`}>
+                              <p className="flex items-center gap-1 text-sm font-semibold">
+                                {(tipo === "DESAYUNO" || tipo === "EN_COLACION") && <Coffee size={14} aria-hidden="true" />}
+                                {celda.bloqueo.texto}
+                              </p>
+                              <p className="mt-1 text-xs opacity-80">No se puede agendar</p>
+                            </div>
+                          </td>
+                        );
+                      }
                       if (celda.estado !== "OCUPADO") {
                         return (
                           <td key={indexCelda} className="border-r border-b border-gray-200 last:border-r-0 p-2 align-top">
