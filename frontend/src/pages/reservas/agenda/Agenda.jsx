@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { TriangleAlert } from "lucide-react";
-import { cambiarEstado, obtenerAgenda } from "../../../api/reservas.api";
+import { Clock, Coffee, TriangleAlert, UserX } from "lucide-react";
+import { cambiarEstado, marcarFalta, obtenerAgenda, quitarFalta } from "../../../api/reservas.api";
 import { useAuth } from "../../../auth/AuthContext";
 import { useTitulo } from "../../../hooks/useTitulo";
 import { Sidebar } from "../../../components/Sidebar";
@@ -14,6 +14,22 @@ import { ESTADOS, estadoDe } from "../comun/estados";
 // así las columnas no se achican hasta cortar los nombres cuando el local tiene muchas especialistas.
 const VISIBLES = 4;
 const ANCHO_HORA = "5rem";
+
+// Bloques donde no se puede agendar: por una falta, por su horario (desayuno, fuera de horario) o, hoy, por su asistencia
+const ESTILO_BLOQUEO = {
+  AUSENTE: "bg-rose-50 border-rose-400 text-rose-800",
+  DESAYUNO: "bg-amber-50 border-amber-300 text-amber-800",
+  FUERA_HORARIO: "bg-gray-100 border-gray-300 text-gray-500",
+  EN_COLACION: "bg-orange-50 border-orange-400 text-orange-800",
+  SE_RETIRO: "bg-gray-100 border-gray-400 text-gray-600",
+};
+// Color del estado de asistencia de hoy, bajo el nombre de la especialista
+const ESTILO_ASISTENCIA = {
+  EN_JORNADA: "bg-green-100 text-green-800",
+  EN_COLACION: "bg-orange-100 text-orange-800",
+  SE_RETIRO: "bg-gray-200 text-gray-700",
+  SIN_ENTRADA: "bg-slate-100 text-slate-600",
+};
 
 // Primer mensaje de error de la API (detail, inicio, motivo…)
 function mensajeDeError(err) {
@@ -43,6 +59,9 @@ export default function Agenda() {
   const [motivo, setMotivo] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [filtro, setFiltro] = useState(""); // "" = todas las especialistas, o el id de una
+  // Falta de una especialista: ventana para confirmarla (con motivo opcional)
+  const [falta, setFalta] = useState(null); // { esp, reservas }
+  const [motivoFalta, setMotivoFalta] = useState("");
 
   const cargarDatos = async (fecha, idLocal) => {
     localActual.current = idLocal;
@@ -129,6 +148,35 @@ export default function Agenda() {
     aplicarEstado(reserva, estado);
   };
 
+  const guardarFalta = async (e) => {
+    e.preventDefault();
+    setGuardando(true);
+    try {
+      const { data } = await marcarFalta(falta.esp.id, fechaUrl, motivoFalta.trim());
+      const n = data.afectadas.length;
+      toast.success(n ? `Falta registrada. Avisa a ${n} ${n === 1 ? "clienta" : "clientas"} (lista bajo la agenda).` : "Falta registrada.");
+      setFalta(null);
+      await cargarDatos(fechaUrl, localActual.current);
+    } catch (err) {
+      toast.error(mensajeDeError(err));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const eliminarFalta = async (esp) => {
+    setGuardando(true);
+    try {
+      await quitarFalta(esp.ausencia.id);
+      toast.success(`${esp.nombre} vuelve a estar disponible ese día.`);
+      await cargarDatos(fechaUrl, localActual.current);
+    } catch (err) {
+      toast.error(mensajeDeError(err));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
   if (cargando && !agenda) return <Sidebar><div className="p-6 text-gray-500">Cargando agenda...</div></Sidebar>;
   if (error) return <Sidebar><div className="p-6 text-red-700 bg-red-50 rounded-xl m-6">{error}</div></Sidebar>;
   if (!agenda) return null;
@@ -187,6 +235,9 @@ export default function Agenda() {
             {ESTADOS.map((e) => (
               <span key={e.valor} className={`rounded-full px-2 py-1 font-semibold ${e.chip}`}>{e.nombre}</span>
             ))}
+            <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-1 font-semibold text-amber-800">Desayuno</span>
+            <span className="rounded-full border border-gray-300 bg-gray-100 px-2 py-1 font-semibold text-gray-500">Fuera de horario</span>
+            <span className="rounded-full border border-rose-400 bg-rose-50 px-2 py-1 font-semibold text-rose-800">Ausente</span>
             <span className="text-gray-500">· Clic derecho sobre una reserva para cambiar su estado.</span>
           </div>
         </div>
@@ -216,13 +267,47 @@ export default function Agenda() {
                   >
                     Hora
                   </th>
-                  {columnas.map(({ esp }) => (
+                  {columnas.map(({ esp, indice }) => (
                     <th
                       key={esp.id}
                       title={esp.nombre}
                       className="sticky top-0 z-20 bg-[#faf9f7] py-3 px-3 font-semibold text-gray-600 border-r border-b border-gray-200 last:border-r-0 truncate"
                     >
                       {esp.nombre} {!esp.activa && <span className="text-xs text-red-500 font-normal">(inactiva)</span>}
+                      {esp.horario && (
+                        <span className="mt-1 flex items-center justify-center gap-1 text-xs font-normal text-gray-500" title={esp.horario}>
+                          <Clock size={12} aria-hidden="true" /> <span className="truncate">{esp.horario}</span>
+                        </span>
+                      )}
+                      {esp.asistencia && !esp.ausencia && (
+                        <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-medium ${ESTILO_ASISTENCIA[esp.asistencia.tipo] ?? ""}`}>
+                          {esp.asistencia.texto}
+                        </span>
+                      )}
+                      {/* Falta: se marca para hoy o un día futuro; si fue un error, se quita */}
+                      {esp.ausencia ? (
+                        <span className="mt-1 flex flex-wrap items-center justify-center gap-1 text-xs font-normal">
+                          <span className="rounded-full bg-rose-100 px-2 py-0.5 font-semibold text-rose-800" title={esp.ausencia.motivo}>
+                            Ausente{esp.ausencia.motivo ? `: ${esp.ausencia.motivo}` : ""}
+                          </span>
+                          <button type="button" disabled={guardando} onClick={() => eliminarFalta(esp)}
+                            className="cursor-pointer text-gray-500 underline hover:text-[#b5368f]">
+                            Quitar falta
+                          </button>
+                        </span>
+                      ) : esp.activa && fechaUrl >= fechaHoy && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMotivoFalta("");
+                            const ids = new Set(agenda.bloques.map((b) => b.celdas[indice]?.reserva?.id).filter(Boolean));
+                            setFalta({ esp, reservas: ids.size });
+                          }}
+                          className="mt-1 inline-flex cursor-pointer items-center gap-1 text-xs font-normal text-gray-500 hover:text-rose-700"
+                        >
+                          <UserX size={12} aria-hidden="true" /> Marcar falta
+                        </button>
+                      )}
                     </th>
                   ))}
                 </tr>
@@ -235,6 +320,21 @@ export default function Agenda() {
                     </td>
 
                     {columnas.map(({ indice }) => bloque.celdas[indice]).map((celda, indexCelda) => {
+                      if (celda.estado === "BLOQUEADO") {
+                        const tipo = celda.bloqueo.tipo;
+                        return (
+                          <td key={indexCelda} className="border-r border-b border-gray-200 last:border-r-0 p-2 align-top">
+                            <div className={`h-full border-l-4 p-3 rounded text-left ${ESTILO_BLOQUEO[tipo] ?? ESTILO_BLOQUEO.FUERA_HORARIO}`}>
+                              <p className="flex items-center gap-1 text-sm font-semibold">
+                                {(tipo === "DESAYUNO" || tipo === "EN_COLACION") && <Coffee size={14} aria-hidden="true" />}
+                                {tipo === "AUSENTE" && <UserX size={14} aria-hidden="true" />}
+                                {celda.bloqueo.texto}
+                              </p>
+                              <p className="mt-1 text-xs opacity-80">No se puede agendar</p>
+                            </div>
+                          </td>
+                        );
+                      }
                       if (celda.estado !== "OCUPADO") {
                         return (
                           <td key={indexCelda} className="border-r border-b border-gray-200 last:border-r-0 p-2 align-top">
@@ -292,6 +392,43 @@ export default function Agenda() {
           </>
         )}
 
+        {/* Clientas de especialistas que faltan: avisar por WhatsApp y reprogramar o suspender cada reserva */}
+        {agenda.por_avisar?.length > 0 && (
+          <div className="mt-6 rounded-xl border border-rose-300 bg-rose-50 p-6 shadow-sm">
+            <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-rose-900">
+              <UserX size={20} aria-hidden="true" /> Clientas por avisar: su especialista falta
+            </h2>
+            <p className="mb-4 text-sm text-rose-800">
+              Avísale a cada una por WhatsApp. Según lo que responda, reprograma la reserva para otro día o suspéndela (si prefiere otra especialista ese mismo día, suspéndela y agéndale una reserva nueva).
+            </p>
+            <ul className="divide-y divide-rose-200">
+              {agenda.por_avisar.map((r) => {
+                const est = estadoDe(r.estado);
+                return (
+                  <li key={r.id} className="flex flex-wrap items-center gap-3 py-2">
+                    <span className="w-14 font-medium text-gray-700">{r.inicio.slice(11, 16)}</span>
+                    <span className={`rounded-full px-2 py-1 text-xs font-semibold ${est.chip}`}>{est.nombre}</span>
+                    <span className="font-medium">{r.cliente_nombre}</span>
+                    <span className="text-sm text-gray-600">{r.servicio_nombre} · {r.especialista_nombre}</span>
+                    <span className="ml-auto flex items-center gap-2">
+                      <BotonWhatsApp
+                        compacto
+                        telefono={r.cliente_telefono}
+                        texto={MENSAJES.ausencia.etiqueta}
+                        mensaje={MENSAJES.ausencia.texto(r)}
+                      />
+                      <Link to={`/agenda/reservas/${r.id}`}
+                        className="inline-flex min-h-[36px] items-center rounded-lg border border-rose-400 bg-white px-3 text-sm font-medium text-rose-800 hover:bg-rose-100">
+                        Reprogramar o suspender
+                      </Link>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
         {/* Reservas del día que no ocupan horario: su espacio quedó libre, pero se pueden revisar */}
         {agenda.sin_horario?.length > 0 && (
           <div className="mt-6 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
@@ -345,6 +482,41 @@ export default function Agenda() {
           >
             Ver detalle e histórico
           </Link>
+        </div>
+      )}
+
+      {/* Confirmar la falta de una especialista */}
+      {falta && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+          <form onSubmit={guardarFalta} className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <h2 className="mb-1 text-xl font-bold">Marcar falta</h2>
+            <p className="mb-3 text-gray-600">
+              {falta.esp.nombre} no viene el {fechaUrl.split("-").reverse().join("/")}. Su día completo quedará bloqueado.
+              {falta.reservas > 0 && (
+                <> Tiene <b>{falta.reservas} {falta.reservas === 1 ? "reserva" : "reservas"}</b>: seguirán en la agenda para avisar a cada clienta.</>
+              )}
+            </p>
+            <label htmlFor="motivo-falta" className="mb-1 block font-semibold">Motivo (opcional)</label>
+            <input
+              id="motivo-falta"
+              maxLength={200}
+              autoFocus
+              value={motivoFalta}
+              onChange={(e) => setMotivoFalta(e.target.value)}
+              placeholder="Ej.: licencia médica"
+              className="mb-4 min-h-[44px] w-full rounded-lg border border-gray-300 px-3 focus:border-[#b5368f] focus:outline-none"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setFalta(null)}
+                className="min-h-[44px] cursor-pointer rounded-lg border border-gray-300 px-4 hover:bg-gray-50">
+                Cancelar
+              </button>
+              <button type="submit" disabled={guardando}
+                className="min-h-[44px] cursor-pointer rounded-lg bg-rose-700 px-4 font-semibold text-white hover:bg-rose-800 disabled:opacity-60">
+                {guardando ? "Guardando…" : "Marcar falta"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

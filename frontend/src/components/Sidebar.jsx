@@ -24,6 +24,7 @@ import { SelectorSucursal } from "./SelectorSucursal";
 // Cada opción, su ícono y qué roles la ven
 const MENU = [
   { ruta: "/agenda", etiqueta: "Agenda", icono: CalendarDays, roles: ["ADMIN", "RECEP"] },
+  { ruta: "/especialista/agenda", etiqueta: "Mi agenda", icono: CalendarDays, roles: ["TRAB"] },
   { ruta: "/admin/asistencia", etiqueta: "Asistencia", icono: UserCheck, roles: ["ADMIN"] },
   { ruta: "/recepcionista/asistencia", etiqueta: "Asistencia", icono: UserCheck, roles: ["RECEP"] },
   { ruta: "/recepcionista/ventas", etiqueta: "Ventas", icono: ShoppingBag, roles: ["RECEP"] },

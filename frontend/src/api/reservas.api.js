@@ -4,6 +4,8 @@ const R = "/api/reservas";
 
 // Agenda
 export const obtenerAgenda = (fecha, local) => api.get(`${R}/agenda/`, { params: { fecha, local } });
+// Mi agenda: el día de la especialista que inició sesión (solo lectura)
+export const obtenerMiAgenda = (fecha) => api.get(`${R}/mi-agenda/`, { params: { fecha } });
 
 // Reservas
 export const listarReservas = (filtros) => api.get(`${R}/reservas/`, { params: filtros });
@@ -32,3 +34,7 @@ export const crearEspecialista = (datos) => api.post(`${R}/especialistas/`, dato
 export const editarEspecialista = (id, datos) => api.patch(`${R}/especialistas/${id}/`, datos);
 export const desactivarEspecialista = (id) => api.post(`${R}/especialistas/${id}/desactivar/`);
 export const activarEspecialista = (id) => api.post(`${R}/especialistas/${id}/activar/`);
+
+// Faltas de especialistas (bloquean su día completo)
+export const marcarFalta = (especialista, fecha, motivo) => api.post(`${R}/ausencias/`, { especialista, fecha, motivo });
+export const quitarFalta = (id) => api.delete(`${R}/ausencias/${id}/`);

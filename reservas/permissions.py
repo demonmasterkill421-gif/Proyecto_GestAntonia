@@ -16,6 +16,15 @@ class EsRecepcionista(BasePermission):
         return bool(u and u.is_authenticated and (u.es_recepcionista or u.es_administrador))
 
 
+class EsTrabajador(BasePermission):
+    """Solo la especialista (rol TRAB): ve su propia agenda, sin poder cambiarla."""
+    message = "Solo las especialistas tienen «Mi agenda»."
+
+    def has_permission(self, request, view):
+        u = request.user
+        return bool(u and u.is_authenticated and u.es_trabajador)
+
+
 class EsAdministrador(BasePermission):
     message = "Solo la administradora puede hacer esto."
 

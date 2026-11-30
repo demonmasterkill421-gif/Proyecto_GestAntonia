@@ -23,6 +23,7 @@ import { Instalacion } from "./pages/Instalacion";
 //RESERVAS (Equipo 4)
 import { Especialistas } from './pages/reservas/especialistas/Especialistas'
 import { FormEspecialista } from './pages/reservas/especialistas/FormEspecialista'
+import { MiAgenda } from './pages/reservas/mi-agenda/MiAgenda'
 import Agenda from './pages/reservas/agenda/Agenda'
 import BuscarCliente from './pages/reservas/clientes/BuscarCliente'
 import { NuevaReserva } from './pages/reservas/reserva/NuevaReserva'
@@ -97,6 +98,7 @@ function App() {
           {/* 3. TRABAJADOR: solo entra el rol TRAB */}
           <Route element={<RutaPrivada roles={["TRAB"]} />}>
             <Route path='/especialista/inicio' element={<MainTrabajador/>} />
+            <Route path='/especialista/agenda' element={<MiAgenda/>} /> {/* Reservas (Equipo 4): su propio día, solo lectura */}
           </Route>
 
           {/* 4. RESERVAS (Equipo 4): ADMIN y RECEP · 3.8a Cristian */}
