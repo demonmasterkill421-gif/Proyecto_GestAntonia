@@ -62,14 +62,9 @@ export function CarpetaDestino({ tipo, onCambio, className = "" }) {
             <p className="mt-3 text-base text-gray-700">En la ventana que se abrirá:</p>
             <ol className="mt-2 list-decimal space-y-1 pl-6 text-base text-gray-700">
               <li>Entra a <b>Documentos</b>.</li>
-              <li>Presiona <b>Nueva carpeta</b> y llámala <b>{nombreCarpeta}</b> (si ya existe, solo ábrela).</li>
+              <li>Presiona <b>Nueva carpeta</b> y ponle un nombre personalizado (si ya la creaste, solo ábrela).</li>
               <li>Selecciónala y presiona <b>Seleccionar carpeta</b>. Si Chrome pregunta, elige <b>Permitir</b>.</li>
             </ol>
-            <p className="mt-3 rounded-lg bg-[#fbeef6] p-3 text-sm text-[#7a2461]">
-              Chrome no permite elegir directamente Documentos, Descargas ni Escritorio («contiene archivos del sistema»),
-              pero sí una carpeta dentro de ellas. Si eliges una carpeta con otro nombre (por ejemplo «GestAntonia»),
-              adentro se crean solas «Boletas Ventas», «Reportes Ventas» y «Reportes Asistencia».
-            </p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <button type="button" onClick={() => setAyuda(false)}
                 className="h-12 cursor-pointer rounded-lg border border-gray-300 bg-white text-lg font-semibold text-gray-700 hover:bg-gray-50">
