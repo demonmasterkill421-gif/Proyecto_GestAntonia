@@ -4,6 +4,7 @@ from datetime import datetime, time, timedelta
 from django.utils import timezone
 
 from asistencia.models import RegistroDeAsistencia
+from reservas.horarios import tramos_bloqueados
 from reservas.models import HorarioEspecialista, Reserva
 
 from .test_api import API, BaseAPI, iso, manana
@@ -123,12 +124,22 @@ class AsistenciaDeHoyTests(BaseAPI):
         ahora = timezone.now()
         self.marcar(hora_entrada=ahora - timedelta(hours=2), inicio_colacion=ahora - timedelta(minutes=5),
                     estado=RegistroDeAsistencia.Estado.EN_COLACION)
+        inicio_colacion = timezone.localtime(ahora - timedelta(minutes=5))
+        if inicio_colacion.date() != timezone.localdate():
+            self.skipTest("Muy cerca de la medianoche para probar la colación de hoy.")
+        # El tramo bloqueado existe a cualquier hora del día
+        tipos = {tipo for _, _, tipo in tramos_bloqueados(self.camila, timezone.localdate())}
+        self.assertIn("EN_COLACION", tipos)
         r = self.client.get(API + "agenda/")
         camila = next(e for e in r.data["especialistas"] if e["id"] == self.camila.pk)
         self.assertEqual(camila["asistencia"]["tipo"], "EN_COLACION")
-        tipos = {c["bloqueo"]["tipo"] for b in r.data["bloques"] for c in b["celdas"]
-                 if c["especialista"] == self.camila.pk and c["bloqueo"]}
-        self.assertIn("EN_COLACION", tipos)
+        # La grilla solo dibuja el horario de atención (9:00 a 20:30): si el bloque actual cae
+        # dentro, la celda debe verse bloqueada por la colación
+        bloque = f"{inicio_colacion.hour:02d}:{0 if inicio_colacion.minute < 30 else 30:02d}"
+        celdas = {b["hora"]: next(c for c in b["celdas"] if c["especialista"] == self.camila.pk)
+                  for b in r.data["bloques"]}
+        if bloque in celdas:
+            self.assertEqual(celdas[bloque]["bloqueo"]["tipo"], "EN_COLACION")
 
     def test_la_asistencia_de_hoy_no_afecta_otros_dias(self):
         ahora = timezone.now()
