@@ -111,7 +111,7 @@ export function Login() {
       setEntrando(true);
       await esperar(DURACION_ENTRADA);
 
-      // 3. MAGIA: Si intentaba entrar a un QR, lo mandamos ahí. Si no, a su inicio por rol.
+      // 3. Redirección: Si intentaba entrar a un QR, lo mandamos ahí. Si no, a su inicio por rol.
       if (rutaAnterior) {
         navigate(rutaAnterior + parametrosQR, { replace: true });
       } else {
