@@ -60,16 +60,19 @@ const ENLACE = "text-[#b5368f] hover:underline";
 
 function Dato({ etiqueta, children }) {
   return (
-    <div className="border-b border-gray-100 py-2 sm:grid sm:grid-cols-3 sm:gap-4">
-      <dt className="font-semibold text-[#1f1218]">{etiqueta}</dt>
+    <div className="border-b border-[#f0cfe3] py-2 sm:grid sm:grid-cols-3 sm:gap-4">
+      <dt className="font-semibold text-[#9c2d7b]">{etiqueta}</dt>
       <dd className="text-lg text-gray-800 sm:col-span-2">{children}</dd>
     </div>
   );
 }
 
-export function DetalleReserva() {
-  useTitulo("Detalle de reserva");
-  const { id } = useParams();
+// Detalle de una reserva: datos, WhatsApp, estado, reprogramar, suspender e histórico de la clienta.
+// Se usa en la ventana que se abre sobre la agenda (embebido) y en la página /agenda/reservas/:id.
+// onCambio(reserva) avisa que la reserva cambió (la agenda se recarga);
+// onAbrirReserva(id) abre otra reserva del histórico sin salir de la ventana.
+export function PanelDetalleReserva({ id, embebido = false, onCambio, onAbrirReserva }) {
+  const avisarCambio = (data) => onCambio?.(data);
 
   const [reserva, setReserva] = useState(null);
   const [errorCarga, setErrorCarga] = useState("");
@@ -164,6 +167,7 @@ export function DetalleReserva() {
     try {
       const { data } = await reprogramarReserva(id, nuevoInicio);
       setReserva(data);
+      avisarCambio(data);
       setModo("");
       setAviso(`Reserva reprogramada para el ${fechaLarga(data.inicio)} a las ${horaDe(data.inicio)}.`);
       setVersionHistorial((v) => v + 1);
@@ -186,6 +190,7 @@ export function DetalleReserva() {
     try {
       const { data } = await cancelarReserva(id, motivo.trim());
       setReserva(data);
+      avisarCambio(data);
       setModo("");
       setAviso("Reserva suspendida. El horario quedó libre en la agenda.");
       setVersionHistorial((v) => v + 1);
@@ -208,6 +213,7 @@ export function DetalleReserva() {
     try {
       const { data } = await cambiarEstado(id, nuevoEstado);
       setReserva(data);
+      avisarCambio(data);
       setNuevoEstado("");
       setAviso(`Estado cambiado a «${data.estado_nombre}».`);
       setVersionHistorial((v) => v + 1);
@@ -227,6 +233,7 @@ export function DetalleReserva() {
       setHistorial((h) => ({ ...h, cliente: data }));
       setReserva((r) => ({ ...r, cliente_observacion: data.observacion }));
       setEditandoObs(false);
+      avisarCambio(null);
     } catch (err) {
       setErrorObs(leerErrores(err).join(" "));
     } finally {
@@ -245,21 +252,15 @@ export function DetalleReserva() {
   // ---------- Pantallas de carga y error (nunca en blanco)
   if (errorCarga) {
     return (
-      <Sidebar>
-        <div className="max-w-3xl rounded-3xl border border-[#e6b8d4] bg-white p-6 shadow-lg shadow-[#b5368f]/15">
-          <h1 className="mb-3 text-3xl font-bold text-[#1f1218]">Reserva no disponible</h1>
-          <div className={ALERTA_ERROR} role="alert">{errorCarga}</div>
-          <Link to="/agenda" className={ENLACE}>← Volver a la agenda</Link>
-        </div>
-      </Sidebar>
+      <div>
+        {!embebido && <h1 className="mb-3 text-3xl font-bold text-[#a8238f]">Reserva no disponible</h1>}
+        <div className={ALERTA_ERROR} role="alert">{errorCarga}</div>
+        {!embebido && <Link to="/agenda" className={ENLACE}>← Volver a la agenda</Link>}
+      </div>
     );
   }
   if (!reserva) {
-    return (
-      <Sidebar>
-        <p className="text-lg text-gray-600">Cargando reserva…</p>
-      </Sidebar>
-    );
+    return <p className="text-base font-medium text-[#9c2d7b]">Cargando reserva…</p>;
   }
 
   // Una reserva suspendida o atendida ya no se reprograma ni se suspende (lo valida el modelo).
@@ -268,13 +269,18 @@ export function DetalleReserva() {
   const volver = `/agenda?fecha=${fechaDe(reserva.inicio)}`;
 
   return (
-    <Sidebar>
-      <div className="max-w-3xl rounded-3xl border border-[#e6b8d4] bg-white p-6 shadow-lg shadow-[#b5368f]/15">
-        <p className="mb-1 text-gray-600">
-          <Link to={volver} className={ENLACE}>Agenda</Link> › Reserva N.º {reserva.id}
-        </p>
+      <div className="text-[#1f1218]">
+        {!embebido && (
+          <p className="mb-1 text-base text-gray-600">
+            <Link to={volver} className={ENLACE}>Agenda</Link> › Reserva N.º {reserva.id}
+          </p>
+        )}
         <div className="mb-4 flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-bold text-[#a8238f]">Detalle de reserva</h1>
+          {embebido ? (
+            <p className="text-base font-semibold text-[#9c2d7b]">Reserva N.º {reserva.id}</p>
+          ) : (
+            <h1 className="text-3xl font-bold text-[#a8238f]">Detalle de reserva</h1>
+          )}
           <span className={`rounded-full px-3 py-1 text-sm font-semibold ${est.chip}`}>
             {est.nombre}
           </span>
@@ -505,7 +511,7 @@ export function DetalleReserva() {
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[520px] text-left text-sm">
-                  <thead className="bg-[#faf9f7] text-gray-600">
+                  <thead className="bg-[#fbeef6] text-[#9c2d7b]">
                     <tr>
                       <th className="px-3 py-2">Fecha</th>
                       <th className="px-3 py-2">Estado</th>
@@ -515,10 +521,14 @@ export function DetalleReserva() {
                   </thead>
                   <tbody>
                     {historial.reservas.map((h) => (
-                      <tr key={h.id} className={`border-t border-gray-100 ${h.id === reserva.id ? "bg-[#f7e3f1]" : ""}`}>
+                      <tr key={h.id} className={`border-t border-[#f0cfe3] ${h.id === reserva.id ? "bg-[#f7e3f1]" : ""}`}>
                         <td className="px-3 py-2 whitespace-nowrap">
                           {h.id === reserva.id ? (
                             <b>{fechaDe(h.inicio).split("-").reverse().join("/")} {horaDe(h.inicio)}</b>
+                          ) : onAbrirReserva ? (
+                            <button type="button" onClick={() => onAbrirReserva(h.id)} className={`${ENLACE} cursor-pointer`}>
+                              {fechaDe(h.inicio).split("-").reverse().join("/")} {horaDe(h.inicio)}
+                            </button>
                           ) : (
                             <Link to={`/agenda/reservas/${h.id}`} className={ENLACE}>
                               {fechaDe(h.inicio).split("-").reverse().join("/")} {horaDe(h.inicio)}
@@ -539,9 +549,23 @@ export function DetalleReserva() {
           )}
         </section>
 
-        <p className="mt-4">
-          <Link to={volver} className={ENLACE}>← Volver a la agenda</Link>
-        </p>
+        {!embebido && (
+          <p className="mt-4">
+            <Link to={volver} className={ENLACE}>← Volver a la agenda</Link>
+          </p>
+        )}
+      </div>
+  );
+}
+
+// Página /agenda/reservas/:id (desde la agenda el detalle se abre en una ventana)
+export function DetalleReserva() {
+  useTitulo("Detalle de reserva");
+  const { id } = useParams();
+  return (
+    <Sidebar>
+      <div className="mx-auto max-w-3xl rounded-3xl border border-[#e6b8d4] bg-white p-6 shadow-lg shadow-[#b5368f]/15">
+        <PanelDetalleReserva key={id} id={id} />
       </div>
     </Sidebar>
   );

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { Clock, Coffee, Plus, TriangleAlert, UserX } from "lucide-react";
 import { cambiarEstado, marcarFalta, obtenerAgenda, quitarFalta } from "../../../api/reservas.api";
@@ -15,6 +15,8 @@ import {
   SUBTITULO_PAGINA, TITULO_PAGINA,
 } from "../comun/estilos";
 import { ModalAgendar } from "./ModalAgendar";
+import { ModalReservas } from "../comun/ModalReservas";
+import { PanelDetalleReserva } from "../reserva/DetalleReserva";
 
 // Cuántas especialistas se ven a la vez. Desde la 5.ª aparece la barra para deslizar hacia el lado,
 // así las columnas no se achican hasta cortar los nombres cuando el local tiene muchas especialistas.
@@ -77,6 +79,8 @@ export default function Agenda() {
   const [motivoFalta, setMotivoFalta] = useState("");
   // Ventana «Agendar» sobre la agenda: { especialista, nombreEspecialista, inicio }
   const [agendar, setAgendar] = useState(null);
+  // Ventana con el detalle de una reserva (id), también sobre la agenda
+  const [detalle, setDetalle] = useState(null);
 
   const cargarDatos = async (fecha, idLocal) => {
     localActual.current = idLocal;
@@ -414,12 +418,16 @@ export default function Agenda() {
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <p className={`font-bold text-sm mb-1 ${est.texto}`}>{est.nombre}</p>
-                                <Link to={`/agenda/reservas/${celda.reserva.id}`} className="text-xs text-gray-700 hover:text-[#b5368f] hover:underline block">
+                                <button
+                                  type="button"
+                                  onClick={() => setDetalle(celda.reserva.id)}
+                                  className="block cursor-pointer text-left text-xs text-gray-700 hover:text-[#b5368f] hover:underline"
+                                >
                                   {celda.reserva.cliente_observacion && (
                                     <TriangleAlert size={14} className="mr-1 inline text-amber-600" aria-label="Tiene observación" />
                                   )}
                                   {celda.reserva.cliente_nombre} · {celda.reserva.servicio_nombre}
-                                </Link>
+                                </button>
                                 {celda.reserva.cliente_observacion && (
                                   <p className="mt-1 line-clamp-2 text-xs text-amber-800" title={celda.reserva.cliente_observacion}>
                                     {celda.reserva.cliente_observacion}
@@ -470,10 +478,10 @@ export default function Agenda() {
                         texto={MENSAJES.ausencia.etiqueta}
                         mensaje={MENSAJES.ausencia.texto(r)}
                       />
-                      <Link to={`/agenda/reservas/${r.id}`}
-                        className="inline-flex min-h-[36px] items-center rounded-lg border border-rose-400 bg-white px-3 text-sm font-medium text-rose-800 hover:bg-rose-100">
+                      <button type="button" onClick={() => setDetalle(r.id)}
+                        className="inline-flex min-h-[36px] cursor-pointer items-center rounded-lg border border-rose-400 bg-white px-3 text-sm font-medium text-rose-800 hover:bg-rose-100">
                         Reprogramar o suspender
-                      </Link>
+                      </button>
                     </span>
                   </li>
                 );
@@ -494,9 +502,9 @@ export default function Agenda() {
                   <li key={r.id} className="flex flex-wrap items-center gap-3 py-2">
                     <span className="w-14 font-medium text-gray-600">{r.inicio.slice(11, 16)}</span>
                     <span className={`rounded-full px-2 py-1 text-xs font-semibold ${est.chip}`}>{est.nombre}</span>
-                    <Link to={`/agenda/reservas/${r.id}`} className="text-[#b5368f] hover:underline">
+                    <button type="button" onClick={() => setDetalle(r.id)} className="cursor-pointer text-[#b5368f] hover:underline">
                       {r.cliente_nombre}
-                    </Link>
+                    </button>
                     <span className="text-sm text-gray-600">{r.servicio_nombre} · {r.especialista_nombre}</span>
                   </li>
                 );
@@ -529,18 +537,19 @@ export default function Agenda() {
               {e.valor === menu.reserva.estado && <span className="ml-auto text-xs text-gray-400">actual</span>}
             </button>
           ))}
-          <Link
-            to={`/agenda/reservas/${menu.reserva.id}`}
-            className="block border-t border-[#f0cfe3] px-3 py-2 text-sm font-semibold text-[#b5368f] hover:bg-[#fbeef6]"
+          <button
+            type="button"
+            onClick={() => { setDetalle(menu.reserva.id); setMenu(null); }}
+            className="block w-full cursor-pointer border-t border-[#f0cfe3] px-3 py-2 text-left text-sm font-semibold text-[#b5368f] hover:bg-[#fbeef6]"
           >
             Ver detalle e histórico
-          </Link>
+          </button>
         </div>
       )}
 
       {/* Confirmar la falta de una especialista */}
       {falta && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
           <form onSubmit={guardarFalta} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
             <h2 className="mb-1 text-2xl font-bold">Marcar falta</h2>
             <p className="mb-3 text-gray-600">
@@ -573,7 +582,7 @@ export default function Agenda() {
 
       {/* Motivo obligatorio para suspender */}
       {suspender && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -610,6 +619,19 @@ export default function Agenda() {
             </div>
           </form>
         </div>
+      )}
+
+      {/* Detalle de la reserva sobre la agenda; si cambia (estado, horario, suspensión), la agenda se recarga */}
+      {detalle && (
+        <ModalReservas titulo="Detalle de reserva" ancho="max-w-3xl" onCerrar={() => setDetalle(null)}>
+          <PanelDetalleReserva
+            key={detalle}
+            id={detalle}
+            embebido
+            onCambio={() => cargarDatos(fechaUrl, localActual.current)}
+            onAbrirReserva={setDetalle}
+          />
+        </ModalReservas>
       )}
 
       {/* Ventana «Agendar»: buscar o registrar a la clienta y completar la reserva sin salir de la agenda */}
