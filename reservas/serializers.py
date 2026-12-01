@@ -9,6 +9,8 @@ Aquí solo se traducen datos JSON ↔ objetos y se llama a esa lógica:
   - Reserva con varios servicios: servicios_adicionales (misma especialista, seguidos; dura la suma).
   - Horario de la especialista: HorarioEspecialista (inicio, término y desayuno), anidado en Especialista.
 """
+import re
+
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -46,6 +48,53 @@ def errores_del_modelo(error, especialista=None, servicio=None, inicio=None, dur
     return datos
 
 
+# Lo único que se permite escribir en un teléfono: números, espacios, guiones, puntos, paréntesis
+# y un + al inicio. Una letra («9123a5678») es un error de tipeo y se avisa, en vez de borrarla en silencio.
+_TELEFONO_PERMITIDO = re.compile(r"^\s*\+?[\d\s().-]*$")
+MENSAJE_TELEFONO_CON_LETRAS = "El teléfono solo puede tener números (además de espacios, guiones y un + al inicio)."
+
+
+def telefono_tiene_caracteres_invalidos(valor):
+    return not _TELEFONO_PERMITIDO.match(str(valor or ""))
+
+
+def _nacional_chileno(limpio):
+    """Los 9 dígitos nacionales si el teléfono (ya normalizado) es chileno; None si es extranjero o no calza.
+
+    Chile: 9 dígitos después del 56 (celulares 9XXXXXXXX y fijos con código de área), escrito
+    como 9XXXXXXXX, 56XXXXXXXXX o +56XXXXXXXXX.
+    """
+    digitos = limpio.lstrip("+")
+    if limpio.startswith("+56") or (not limpio.startswith("+") and len(digitos) == 11 and digitos.startswith("56")):
+        nacional = digitos[2:]
+    elif limpio.startswith("+"):
+        return None
+    else:
+        nacional = digitos
+    return nacional if len(nacional) == 9 and nacional[0] in "23456789" else None
+
+
+def telefono_con_formato_valido(limpio):
+    """¿El teléfono ya normalizado (solo dígitos, con un + inicial opcional) tiene un formato real?
+    Chileno (ver _nacional_chileno) o extranjero: + y entre 8 y 15 dígitos (E.164)."""
+    if _nacional_chileno(limpio):
+        return True
+    return limpio.startswith("+") and not limpio.startswith("+56") and 8 <= len(limpio) - 1 <= 15
+
+
+def telefono_para_guardar(limpio):
+    """Un número chileno se guarda siempre igual (+56 y sus 9 dígitos), lo escriba como lo escriba la recepcionista."""
+    nacional = _nacional_chileno(limpio)
+    return f"+56{nacional}" if nacional else limpio
+
+
+def formas_del_telefono(limpio):
+    """Cómo puede estar guardado un mismo número. Las clientas anteriores quedaron como se escribieron
+    (987654321 o +56987654321), así que la búsqueda y el control de repetidos revisan todas las formas."""
+    nacional = _nacional_chileno(limpio)
+    return [f"+56{nacional}", f"56{nacional}", nacional] if nacional else [limpio]
+
+
 # ------------------------------------------------------------------ catálogo
 class ServicioSerializer(serializers.ModelSerializer):
     class Meta:
@@ -75,6 +124,8 @@ class ClienteSerializer(serializers.ModelSerializer):
         fields = ["id", "nombre", "telefono", "consentimiento",
                   "observacion", "observacion_actualizada", "observacion_por_nombre", "datos_eliminados"]
         read_only_fields = ["observacion", "observacion_actualizada", "datos_eliminados"]
+        # Obligatorio al registrar (leyes 19.628 y 21.719): sin este campo la clienta quedaba sin consentimiento.
+        extra_kwargs = {"consentimiento": {"required": True}}
 
     def validate_nombre(self, valor):
         valor = valor.strip()
@@ -88,17 +139,23 @@ class ClienteSerializer(serializers.ModelSerializer):
         return attrs
 
     def validate_telefono(self, valor):
+        if telefono_tiene_caracteres_invalidos(valor):
+            raise serializers.ValidationError(MENSAJE_TELEFONO_CON_LETRAS)
         limpio = normalizar_telefono(valor)
         if not limpio or limpio == "+":
             raise serializers.ValidationError("Ingrese un teléfono válido.")
         if len(limpio) > 15:
             raise serializers.ValidationError("El teléfono no puede tener más de 15 caracteres.")
-        repetido = Cliente.objects.filter(telefono=limpio)
+        if not telefono_con_formato_valido(limpio):
+            raise serializers.ValidationError(
+                "Ingrese un número chileno de 9 dígitos (por ejemplo, 9 1234 5678 o +56 9 1234 5678) "
+                "o uno extranjero con + y el código de su país.")
+        repetido = Cliente.objects.filter(telefono__in=formas_del_telefono(limpio))
         if self.instance:
             repetido = repetido.exclude(pk=self.instance.pk)
         if repetido.exists():
             raise serializers.ValidationError("Ese teléfono ya está registrado en el sistema.")
-        return limpio
+        return telefono_para_guardar(limpio)
 
     def validate_consentimiento(self, valor):
         # Leyes 19.628 y 21.719: sin consentimiento no se registran datos personales.
@@ -292,6 +349,12 @@ class EspecialistaSerializer(serializers.ModelSerializer):
         self._form = form
         self._servicios = servicios
         return attrs
+
+    def validate_email(self, valor):
+        # El correo también es el nombre de usuario, que admite hasta 150 caracteres: más largo daba un error 500.
+        if len(valor) > 150:
+            raise serializers.ValidationError("El correo no puede tener más de 150 caracteres.")
+        return valor
 
     def _revisar_servicios(self, servicios):
         """Al crear: al menos un servicio. Al editar: no repetir ni quitar uno con reservas futuras."""
