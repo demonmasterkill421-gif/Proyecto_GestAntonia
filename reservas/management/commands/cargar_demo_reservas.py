@@ -118,6 +118,7 @@ class Command(BaseCommand):
             )
             reserva._adicionales = adicionales
             reserva._sin_asistencia = True   # la demo no depende de si alguien ya marcó colación hoy
+            reserva._permitir_pasado = True  # las reservas de hoy empiezan a las 10:00, aunque ya hayan pasado
             reserva.full_clean()   # pasa por las mismas reglas que el formulario (topes, local, horario)
             reserva.save()
             reserva.guardar_adicionales(adicionales)

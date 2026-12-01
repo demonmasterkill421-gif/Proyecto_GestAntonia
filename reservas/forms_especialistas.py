@@ -43,6 +43,20 @@ class EspecialistaForm(forms.ModelForm):
             validate_password(clave, self.instance)   # mismas reglas de seguridad que el resto del sistema
         return clave
 
+    def _nombre_valido(self, campo):
+        from .serializers import error_de_nombre      # import local: serializers importa este formulario
+        valor = (self.cleaned_data.get(campo) or "").strip()
+        error = error_de_nombre(valor) if valor else None
+        if error:
+            raise forms.ValidationError(error)
+        return valor
+
+    def clean_first_name(self):
+        return self._nombre_valido("first_name")
+
+    def clean_last_name(self):
+        return self._nombre_valido("last_name")
+
     def clean_local(self):
         """No se cambia de local a una especialista que tiene reservas futuras en su local actual."""
         nuevo = self.cleaned_data.get("local")

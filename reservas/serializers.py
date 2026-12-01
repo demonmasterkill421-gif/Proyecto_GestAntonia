@@ -88,6 +88,16 @@ def telefono_para_guardar(limpio):
     return f"+56{nacional}" if nacional else limpio
 
 
+def error_de_nombre(valor):
+    """Un nombre de persona: letras (con tilde o ñ), espacios, guion, apóstrofo o punto.
+    Rechaza números, símbolos, emojis o código, que son errores de digitación. Devuelve el mensaje o None."""
+    if any(c.isdigit() for c in valor):
+        return "El nombre no puede tener números."
+    if not any(c.isalpha() for c in valor) or not all(c.isalpha() or c in " '’-." for c in valor):
+        return "El nombre solo puede tener letras, espacios, guion, apóstrofo o punto."
+    return None
+
+
 def formas_del_telefono(limpio):
     """Cómo puede estar guardado un mismo número. Las clientas anteriores quedaron como se escribieron
     (987654321 o +56987654321), así que la búsqueda y el control de repetidos revisan todas las formas."""
@@ -131,6 +141,9 @@ class ClienteSerializer(serializers.ModelSerializer):
         valor = valor.strip()
         if not valor:
             raise serializers.ValidationError("Ingrese el nombre.")
+        error = error_de_nombre(valor)
+        if error:
+            raise serializers.ValidationError(error)
         return valor
 
     def validate(self, attrs):
@@ -150,7 +163,13 @@ class ClienteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "Ingrese un número chileno de 9 dígitos (por ejemplo, 9 1234 5678 o +56 9 1234 5678) "
                 "o uno extranjero con + y el código de su país.")
-        repetido = Cliente.objects.filter(telefono__in=formas_del_telefono(limpio))
+        formas = formas_del_telefono(limpio)
+        # Al corregir solo el nombre, el teléfono llega igual al que ya tiene la clienta: se deja tal cual,
+        # sin revisar repetidos. Así se puede guardar aunque existan clientas antiguas registradas
+        # con el mismo número escrito de otra forma (antes del arreglo del 01/12).
+        if self.instance is not None and self.instance.telefono in formas:
+            return self.instance.telefono
+        repetido = Cliente.objects.filter(telefono__in=formas)
         if self.instance:
             repetido = repetido.exclude(pk=self.instance.pk)
         if repetido.exists():
