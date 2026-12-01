@@ -78,7 +78,7 @@ export function GestionCliente({ cliente, onActualizada, onEliminada }) {
           </div>
           <div className="mb-4">
             <label htmlFor="editar-telefono" className={ETIQUETA}>Teléfono</label>
-            <input id="editar-telefono" value={telefono} onChange={(e) => setTelefono(e.target.value)} className={CAMPO} />
+            <input id="editar-telefono" type="tel" maxLength={20} value={telefono} onChange={(e) => setTelefono(e.target.value)} className={CAMPO} />
             {errores.telefono && <p className={TEXTO_ERROR}>{primerMensaje(errores.telefono)}</p>}
           </div>
           <div className="flex flex-wrap gap-3">

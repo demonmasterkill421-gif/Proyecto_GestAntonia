@@ -14,7 +14,7 @@ import { ESTADOS, estadoDe } from "../comun/estados";
 import { AvisoObservacion } from "../comun/AvisoObservacion";
 import { BotonWhatsApp } from "../comun/BotonWhatsApp";
 import { MENSAJES } from "../comun/whatsapp";
-import { limitesDeFecha } from "../comun/fechas";
+import { CampoFechaHora } from "../comun/CamposHora";
 
 // 3.8b · Detalle de una reserva, con reprogramar y cancelar.
 // Las reglas (cero topes, motivo obligatorio, no tocar canceladas o atendidas)
@@ -157,7 +157,7 @@ export function PanelDetalleReserva({ id, embebido = false, onCambio, onAbrirRes
 
   const reprogramar = async (e) => {
     e.preventDefault();
-    if (!nuevoInicio) {
+    if (!nuevoInicio || nuevoInicio.length < 16) {
       setErrores(["Indica la nueva fecha y hora."]);
       return;
     }
@@ -373,15 +373,9 @@ export function PanelDetalleReserva({ id, embebido = false, onCambio, onAbrirRes
             <label htmlFor="nuevo-inicio" className="mb-1 block text-base font-semibold text-[#9c2d7b]">
               Nueva fecha y hora
             </label>
-            <input
-              id="nuevo-inicio"
-              type="datetime-local"
-              className={`${CAMPO} mb-4`}
-              min={limitesDeFecha().min}
-              max={limitesDeFecha().max}
-              value={nuevoInicio}
-              onChange={(e) => setNuevoInicio(e.target.value)}
-            />
+            <div className="mb-4">
+              <CampoFechaHora id="nuevo-inicio" valor={nuevoInicio} onCambiar={setNuevoInicio} className={CAMPO} />
+            </div>
             {sugerencias.length > 0 && (
               <div className="mb-4">
                 <p className="mb-2 text-sm text-gray-600">

@@ -52,6 +52,8 @@ def errores_del_modelo(error, especialista=None, servicio=None, inicio=None, dur
 # y un + al inicio. Una letra («9123a5678») es un error de tipeo y se avisa, en vez de borrarla en silencio.
 _TELEFONO_PERMITIDO = re.compile(r"^\s*\+?[\d\s().-]*$")
 MENSAJE_TELEFONO_CON_LETRAS = "El teléfono solo puede tener números (además de espacios, guiones y un + al inicio)."
+MENSAJE_TELEFONO_FORMATO = ("Ingrese un número chileno de 9 dígitos (por ejemplo, 9 1234 5678 o +56 9 1234 5678) "
+                            "o uno extranjero con + y el código de su país.")
 
 
 def telefono_tiene_caracteres_invalidos(valor):
@@ -160,9 +162,7 @@ class ClienteSerializer(serializers.ModelSerializer):
         if len(limpio) > 15:
             raise serializers.ValidationError("El teléfono no puede tener más de 15 caracteres.")
         if not telefono_con_formato_valido(limpio):
-            raise serializers.ValidationError(
-                "Ingrese un número chileno de 9 dígitos (por ejemplo, 9 1234 5678 o +56 9 1234 5678) "
-                "o uno extranjero con + y el código de su país.")
+            raise serializers.ValidationError(MENSAJE_TELEFONO_FORMATO)
         formas = formas_del_telefono(limpio)
         # Al corregir solo el nombre, el teléfono llega igual al que ya tiene la clienta: se deja tal cual,
         # sin revisar repetidos. Así se puede guardar aunque existan clientas antiguas registradas

@@ -74,7 +74,8 @@ export function PanelBuscarCliente({ onElegir }) {
           <label htmlFor="buscar-telefono" className={ETIQUETA}>Teléfono de la clienta</label>
           <input
             id="buscar-telefono"
-            type="text"
+            type="tel"
+            maxLength={20}
             autoFocus
             placeholder="+56 9 1234 5678"
             value={telefonoBuscado}
@@ -133,7 +134,7 @@ export function PanelBuscarCliente({ onElegir }) {
                 </div>
                 <div className="mb-4">
                   <label htmlFor="nueva-telefono" className={ETIQUETA}>Teléfono</label>
-                  <input id="nueva-telefono" type="text" value={telefonoNuevo} onChange={(e) => setTelefonoNuevo(e.target.value)} className={CAMPO} />
+                  <input id="nueva-telefono" type="tel" maxLength={20} value={telefonoNuevo} onChange={(e) => setTelefonoNuevo(e.target.value)} className={CAMPO} />
                   {errores.telefono && <p className={TEXTO_ERROR}>{errores.telefono[0]}</p>}
                 </div>
                 <label htmlFor="consentimiento" className="mb-1 flex items-center gap-2 text-base font-semibold text-[#9c2d7b]">

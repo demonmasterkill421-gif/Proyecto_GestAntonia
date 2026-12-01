@@ -5,7 +5,7 @@ import { Sidebar } from "../../../components/Sidebar";
 import { useTitulo } from "../../../hooks/useTitulo";
 import { useAuth } from "../../../auth/AuthContext";
 import { AvisoObservacion } from "../comun/AvisoObservacion";
-import { limitesDeFecha } from "../comun/fechas";
+import { CampoFechaHora } from "../comun/CamposHora";
 import {
   BOTON_PRIMARIO, BOTON_SECUNDARIO, CAMPO, CAMPO_FIJO, ETIQUETA, MENSAJE_ERROR, SECCION, SUBTITULO_PAGINA,
   TARJETA, TEXTO_ERROR, TITULO_PAGINA,
@@ -59,7 +59,6 @@ function leerLocalGuardado() {
 export function FormNuevaReserva({ clienteId, especialistaInicial = "", inicioInicial = "", onCreada, onCambiarCliente }) {
   const { usuario } = useAuth();
   const esAdmin = usuario?.rol === "ADMIN";
-  const limites = limitesDeFecha();
 
   const [cliente, setCliente] = useState(null);
   const [especialistas, setEspecialistas] = useState([]);
@@ -155,6 +154,10 @@ export function FormNuevaReserva({ clienteId, especialistaInicial = "", inicioIn
 
   const enviar = async (e) => {
     e.preventDefault();
+    if (!inicio || inicio.length < 16) {
+      setErrores({ inicio: ["Elige la fecha y la hora de inicio."] });
+      return;
+    }
     setGuardando(true);
     setErrores({});
     setGenerales([]);
@@ -345,15 +348,7 @@ export function FormNuevaReserva({ clienteId, especialistaInicial = "", inicioIn
             <label htmlFor="inicio" className={ETIQUETA}>
               Fecha y hora de inicio
             </label>
-            <input
-              id="inicio"
-              type="datetime-local"
-              className={CAMPO}
-              value={inicio}
-              min={limites.min}
-              max={limites.max}
-              onChange={(e) => setInicio(e.target.value)}
-            />
+            <CampoFechaHora id="inicio" valor={inicio} onCambiar={setInicio} className={CAMPO} />
             {errorDe("inicio")}
           </div>
 

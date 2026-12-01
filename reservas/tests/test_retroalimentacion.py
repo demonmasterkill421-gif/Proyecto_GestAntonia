@@ -123,3 +123,28 @@ class NombresTests(BaseAPI):
                  "servicios": [{"servicio": self.lifting.pk, "porcentaje_comision": "12"}]}
         r = self.client.post(API + "especialistas/", datos, format="json")
         self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class BuscarTelefonoTests(BaseAPI):
+    def buscar(self, telefono):
+        return self.client.get(API + "clientes/", {"telefono": telefono})
+
+    def test_no_busca_numeros_con_digitos_de_mas(self):
+        self.como(self.paola)
+        r = self.buscar("+5691809100122121")
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("9 dígitos", str(r.data["telefono"]))
+
+    def test_no_busca_numeros_incompletos(self):
+        self.como(self.paola)
+        self.assertEqual(self.buscar("9876").status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_un_numero_valido_que_no_existe_devuelve_lista_vacia(self):
+        self.como(self.paola)
+        r = self.buscar("9 1111 2222")
+        self.assertEqual((r.status_code, r.data), (status.HTTP_200_OK, []))
+
+    def test_encuentra_a_la_clienta_en_otro_formato(self):
+        self.como(self.paola)
+        r = self.buscar("987654321")
+        self.assertEqual([c["nombre"] for c in r.data], ["María González"])

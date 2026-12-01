@@ -11,6 +11,7 @@ import { useTitulo } from "../../../hooks/useTitulo";
 import { listarLocales } from "../../../api/locales.api";
 import { crearEspecialista, editarEspecialista, listarServicios, obtenerEspecialista } from "../../../api/reservas.api";
 import { CARGOS, leerPorcentaje, mensajeGeneral, mostrarPorcentaje, textoError } from "./utilidades";
+import { SelectorHora } from "../comun/CamposHora";
 
 const VACIO = { nombre: "", apellido: "", email: "", local: "", cargo: "", porcentaje_comision: "0", clave: "" };
 
@@ -362,12 +363,11 @@ export function PanelFormEspecialista({ id, localInicial = "", onGuardado, onCan
             <div className="grid gap-x-4 sm:grid-cols-2">
               {CAMPOS_HORARIO.map(([campo, etiqueta]) => (
                 <Campo key={campo} id={campo} etiqueta={etiqueta} error={errores.horario?.[campo]}>
-                  <input
+                  <SelectorHora
                     id={campo}
-                    type="time"
-                    step="900"
-                    value={horario[campo]}
-                    onChange={(ev) => setHorario({ ...horario, [campo]: ev.target.value })}
+                    valor={horario[campo]}
+                    onCambiar={(valor) => setHorario({ ...horario, [campo]: valor })}
+                    vacio={campo.startsWith("desayuno") ? "Sin desayuno" : "Elige la hora"}
                     className={`${ESTILO_CAMPO} ${errores.horario?.[campo] ? "border-red-400" : "border-[#e6b8d4]"}`}
                   />
                 </Campo>
