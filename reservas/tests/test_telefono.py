@@ -1,11 +1,15 @@
-"""Formato del teléfono de la clienta al registrarla o corregirla (Edson).
+"""Datos de la clienta y de la especialista que antes se aceptaban mal (Edson).
 
-Antes solo se revisaba que no estuviera vacío ni pasara de 15 caracteres, así que «+569999» se aceptaba.
+- Teléfono: antes solo se revisaba que no estuviera vacío ni pasara de 15 caracteres («+569999» pasaba).
+- Mismo número escrito distinto (987654321 / +56987654321): creaba otra clienta y la búsqueda no la encontraba.
+- Consentimiento: si no venía en la petición, la clienta quedaba registrada sin consentimiento.
+- Correo de la especialista de más de 150 caracteres: error 500 en PostgreSQL (es también su nombre de usuario).
 """
 from django.test import SimpleTestCase
 from rest_framework import status
 
 from reservas.models import Cliente
+from usuarios.models import Usuario
 from reservas.serializers import telefono_con_formato_valido, telefono_tiene_caracteres_invalidos
 
 from .test_api import API, BaseAPI
@@ -74,3 +78,62 @@ class TelefonoEnLaAPITests(BaseAPI):
         r = self.client.patch(f"{API}clientes/{self.maria.pk}/", {"telefono": "9999"}, format="json")
         self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("telefono", r.data)
+
+
+class MismoNumeroEscritoDistintoTests(BaseAPI):
+    def test_se_guarda_siempre_con_mas_56(self):
+        self.como(self.paola)
+        r = self.client.post(API + "clientes/", {"nombre": "Ana", "telefono": "912345678", "consentimiento": True},
+                             format="json")
+        self.assertEqual(r.status_code, status.HTTP_201_CREATED, r.data)
+        self.assertEqual(r.data["telefono"], "+56912345678")
+
+    def test_no_registra_dos_veces_el_mismo_numero(self):
+        Cliente.objects.create(nombre="Antigua", telefono="911112222", consentimiento=True)   # guardada sin +56
+        self.como(self.paola)
+        for telefono in ["987654321", "56 9 8765 4321", "+56 9 1111 2222"]:
+            with self.subTest(telefono=telefono):
+                r = self.client.post(API + "clientes/", {"nombre": "Otra", "telefono": telefono, "consentimiento": True},
+                                     format="json")
+                self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("ya está registrado", str(r.data["telefono"]))
+
+    def test_la_busqueda_encuentra_a_la_clienta_aunque_se_escriba_distinto(self):
+        antigua = Cliente.objects.create(nombre="Antigua", telefono="911112222", consentimiento=True)
+        self.como(self.paola)
+        r = self.client.get(API + "clientes/", {"telefono": "987654321"})          # María está como +56987654321
+        self.assertEqual([c["id"] for c in r.data], [self.maria.pk])
+        r = self.client.get(API + "clientes/", {"telefono": "+56 9 1111 2222"})    # Antigua está como 911112222
+        self.assertEqual([c["id"] for c in r.data], [antigua.pk])
+
+
+class ConsentimientoObligatorioTests(BaseAPI):
+    def test_no_registra_si_no_viene_el_consentimiento(self):
+        self.como(self.paola)
+        r = self.client.post(API + "clientes/", {"nombre": "Ana", "telefono": "912345678"}, format="json")
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("consentimiento", r.data)
+        self.assertFalse(Cliente.objects.filter(nombre="Ana").exists())
+
+    def test_al_corregir_otros_datos_no_hace_falta_enviarlo(self):
+        self.como(self.paola)
+        r = self.client.patch(f"{API}clientes/{self.maria.pk}/", {"nombre": "María José"}, format="json")
+        self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
+
+
+class CorreoDeEspecialistaTests(BaseAPI):
+    def crear(self, correo):
+        self.como(self.admin)
+        return self.client.post(API + "especialistas/", {
+            "nombre": "Ana", "apellido": "Pérez", "email": correo, "local": self.mall.pk,
+            "cargo": list(Usuario.Cargo.values)[0], "porcentaje_comision": "10", "clave": "Clave-segura-2026",
+            "servicios": [{"servicio": self.lifting.pk, "porcentaje_comision": "15"}]}, format="json")
+
+    def test_correo_de_mas_de_150_caracteres_avisa_en_vez_de_fallar(self):
+        r = self.crear("a" * 146 + "@x.cl")                 # 151 caracteres
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("150 caracteres", str(r.data["email"]))
+
+    def test_correo_de_150_caracteres_se_acepta(self):
+        r = self.crear("a" * 145 + "@x.cl")                 # 150 caracteres, el máximo
+        self.assertEqual(r.status_code, status.HTTP_201_CREATED, r.data)
