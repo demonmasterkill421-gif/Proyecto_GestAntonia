@@ -6,6 +6,7 @@ import { cambiarEstado, marcarFalta, obtenerAgenda, quitarFalta } from "../../..
 import { useAuth } from "../../../auth/AuthContext";
 import { useTitulo } from "../../../hooks/useTitulo";
 import { Sidebar } from "../../../components/Sidebar";
+import { useSucursales } from "../../../hooks/useSucursal";
 import { BotonWhatsApp } from "../comun/BotonWhatsApp";
 import { MENSAJES } from "../comun/whatsapp";
 import { ESTADOS, estadoDe } from "../comun/estados";
@@ -94,17 +95,27 @@ export default function Agenda() {
     setCargando(false);
   };
 
+  // Locales del selector del encabezado (la misma lista y el mismo orden que muestra el selector)
+  const sucursales = useSucursales();
+  const primerLocal = sucursales[0]?.id ?? "";
+
   useEffect(() => {
     // La administradora usa el local del selector del encabezado. Si todavía no ha elegido uno,
-    // se usa la primera sucursal (id 1), que es la que el selector muestra por defecto.
-    const idLocal = usuario?.rol === "ADMIN" ? (localStorage.getItem("sucursal") || "1") : "";
+    // se usa el primero de la lista, que es el que el selector muestra (antes se usaba el id 1 y la
+    // agenda podía mostrar un local distinto al del selector).
+    let idLocal = "";
+    if (usuario?.rol === "ADMIN") {
+      try { idLocal = localStorage.getItem("sucursal") || ""; } catch { idLocal = ""; }
+      idLocal = idLocal || String(primerLocal);
+      if (!idLocal) return;                       // espera la lista de locales
+    }
     cargarDatos(fechaUrl, idLocal);
 
     const alCambiarLocal = (evento) => cargarDatos(fechaUrl, evento.detail.id);
     window.addEventListener("gestantonia:sucursal-cambiada", alCambiarLocal);
 
     return () => window.removeEventListener("gestantonia:sucursal-cambiada", alCambiarLocal);
-  }, [fechaUrl, usuario]);
+  }, [fechaUrl, usuario, primerLocal]);
 
   // El menú se cierra al hacer clic en otro lado, al hacer scroll o con Escape
   useEffect(() => {
