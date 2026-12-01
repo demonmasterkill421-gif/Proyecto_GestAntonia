@@ -19,7 +19,7 @@ export function ModalReservas({ titulo, subtitulo, onCerrar, children, ancho = "
       onClose={onCerrar}
       onCancel={(e) => { e.preventDefault(); onCerrar(); }}
       aria-labelledby="titulo-modal-reservas"
-      className={`fixed inset-0 m-auto max-h-[90vh] w-11/12 ${ancho} overflow-y-auto rounded-3xl bg-white p-0 text-[#1f1218] shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-sm`}
+      className={`fixed inset-0 m-auto max-h-[90vh] w-11/12 ${ancho} overflow-y-auto rounded-3xl bg-white p-0 text-[#1f1218] shadow-2xl backdrop:bg-black/40`}
     >
       <div className="sticky top-0 z-10 border-b border-[#f0cfe3] bg-white px-6 py-5">
         <div className="flex items-center gap-3">

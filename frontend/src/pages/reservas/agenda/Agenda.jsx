@@ -549,7 +549,7 @@ export default function Agenda() {
 
       {/* Confirmar la falta de una especialista */}
       {falta && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
           <form onSubmit={guardarFalta} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
             <h2 className="mb-1 text-2xl font-bold">Marcar falta</h2>
             <p className="mb-3 text-gray-600">
@@ -582,7 +582,7 @@ export default function Agenda() {
 
       {/* Motivo obligatorio para suspender */}
       {suspender && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
           <form
             onSubmit={(e) => {
               e.preventDefault();

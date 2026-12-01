@@ -120,7 +120,7 @@ export function GestionCliente({ cliente, onActualizada, onEliminada }) {
       )}
 
       {confirmar && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" role="dialog" aria-modal="true"
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true"
              aria-labelledby="titulo-eliminar">
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
             <h2 id="titulo-eliminar" className="mb-3 text-2xl font-bold text-[#1f1218]">
