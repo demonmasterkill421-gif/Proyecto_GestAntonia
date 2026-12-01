@@ -37,14 +37,13 @@ function Campo({ id, etiqueta, error, ayuda, children }) {
   );
 }
 
-export function FormEspecialista() {
-  const { id } = useParams();
+// Formulario para agregar (sin id) o editar una especialista. Se usa en la ventana que se abre sobre
+// el listado de Especialistas y en las páginas /especialistas/nueva y /especialistas/:id/editar.
+// onGuardado(mensaje) se llama al guardar; onCancelar cierra sin guardar.
+export function PanelFormEspecialista({ id, localInicial = "", onGuardado, onCancelar }) {
   const esNueva = !id;
-  const [params] = useSearchParams();
-  const navigate = useNavigate();
-  useTitulo(esNueva ? "Nueva especialista" : "Editar especialista");
 
-  const [datos, setDatos] = useState({ ...VACIO, local: params.get("local") ?? "" });
+  const [datos, setDatos] = useState({ ...VACIO, local: localInicial ?? "" });
   const [locales, setLocales] = useState([]);
   const [errores, setErrores] = useState({});
   const [errorGeneral, setErrorGeneral] = useState("");
@@ -167,9 +166,7 @@ export function FormEspecialista() {
     try {
       const { data } = esNueva ? await crearEspecialista(envio) : await editarEspecialista(id, envio);
       const nombre = `${data.nombre} ${data.apellido}`;
-      navigate("/especialistas", {
-        state: { mensaje: esNueva ? `Especialista ${nombre} agregada.` : `Datos de ${nombre} actualizados.` },
-      });
+      onGuardado(esNueva ? `Especialista ${nombre} agregada.` : `Datos de ${nombre} actualizados.`);
     } catch (e) {
       if (e.response?.status === 400 && e.response.data && typeof e.response.data === "object") {
         setErrores(e.response.data);              // { campo: ["mensaje"] } → bajo cada campo
@@ -194,17 +191,9 @@ export function FormEspecialista() {
   const borde = (campo) => (errores[campo] ? "border-red-400" : "border-[#e6b8d4]");
 
   return (
-    <Sidebar>
-      <p className="text-base text-gray-600">
-        <Link to="/especialistas" className="text-[#b5368f] hover:underline">Especialistas</Link> ›{" "}
-        {esNueva ? "Nueva especialista" : "Editar especialista"}
-      </p>
-      <h1 className="mb-6 mt-1 text-3xl font-bold text-[#a8238f]">
-        {esNueva ? "Nueva especialista" : `Editar a ${datos.nombre} ${datos.apellido}`.trim()}
-      </h1>
-
+    <div className="text-[#1f1218]">
       {errorGeneral && (
-        <p role="alert" className="mb-4 max-w-3xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-base text-red-800">
+        <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-base text-red-800">
           {errorGeneral}
         </p>
       )}
@@ -212,8 +201,7 @@ export function FormEspecialista() {
       {cargando ? (
         <p className="text-base font-medium text-[#9c2d7b]">Cargando datos…</p>
       ) : (
-        <section className="max-w-3xl rounded-3xl border border-[#e6b8d4] bg-[#f7e3f1] p-4 shadow-lg shadow-[#b5368f]/15 sm:p-6">
-        <form onSubmit={guardar} noValidate className="rounded-2xl border border-[#e6b8d4] bg-white p-6 shadow-sm shadow-[#b5368f]/10">
+        <form onSubmit={guardar} noValidate>
           <div className="grid gap-x-4 sm:grid-cols-2">
             <Campo id="nombre" etiqueta="Nombre" error={errores.nombre}>
               <input id="nombre" value={datos.nombre} onChange={cambiar("nombre")} className={`${ESTILO_CAMPO} ${borde("nombre")}`} />
@@ -425,16 +413,50 @@ export function FormEspecialista() {
             >
               {guardando ? "Guardando…" : "Guardar"}
             </button>
-            <Link
-              to="/especialistas"
-              className="flex h-11 items-center rounded-lg border border-[#b5368f] bg-white px-6 text-base font-semibold text-[#b5368f] transition hover:bg-[#f7e3f1]"
+            <button
+              type="button"
+              onClick={onCancelar}
+              className="flex h-11 cursor-pointer items-center rounded-lg border border-[#b5368f] bg-white px-6 text-base font-semibold text-[#b5368f] transition hover:bg-[#f7e3f1]"
             >
               Cancelar
-            </Link>
+            </button>
           </div>
         </form>
-        </section>
       )}
+    </div>
+  );
+}
+
+// Páginas /especialistas/nueva y /especialistas/:id/editar (desde el listado se abre la ventana)
+export function FormEspecialista() {
+  const { id } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const esNueva = !id;
+  useTitulo(esNueva ? "Nueva especialista" : "Editar especialista");
+  const volver = (mensaje) => navigate("/especialistas", mensaje ? { state: { mensaje } } : undefined);
+  return (
+    <Sidebar>
+      <div className="mx-auto max-w-3xl">
+        <p className="text-base text-gray-600">
+          <Link to="/especialistas" className="text-[#b5368f] hover:underline">Especialistas</Link> ›{" "}
+          {esNueva ? "Nueva especialista" : "Editar especialista"}
+        </p>
+        <h1 className="mb-6 mt-1 text-3xl font-bold text-[#a8238f]">
+          {esNueva ? "Nueva especialista" : "Editar especialista"}
+        </h1>
+        <section className="rounded-3xl border border-[#e6b8d4] bg-[#f7e3f1] p-4 shadow-lg shadow-[#b5368f]/15 sm:p-6">
+          <div className="rounded-2xl border border-[#e6b8d4] bg-white p-6 shadow-sm shadow-[#b5368f]/10">
+            <PanelFormEspecialista
+              key={id ?? "nueva"}
+              id={id}
+              localInicial={params.get("local") ?? ""}
+              onGuardado={volver}
+              onCancelar={() => volver()}
+            />
+          </div>
+        </section>
+      </div>
     </Sidebar>
   );
 }

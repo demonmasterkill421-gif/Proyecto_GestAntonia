@@ -1,12 +1,14 @@
 // 3.8c · Edson: especialistas por local (versión React de la pantalla Django 2.4). Solo la administradora.
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Pencil, Plus, Power, Search, Users } from "lucide-react";
 import { Sidebar } from "../../../components/Sidebar";
 import { useTitulo } from "../../../hooks/useTitulo";
 import { listarLocales } from "../../../api/locales.api";
 import { activarEspecialista, desactivarEspecialista, listarEspecialistas } from "../../../api/reservas.api";
 import { CARGOS, etiquetaCargo, mensajeGeneral, mostrarPorcentaje } from "./utilidades";
+import { ModalReservas } from "../comun/ModalReservas";
+import { PanelFormEspecialista } from "./FormEspecialista";
 import {
   BOTON_DESTACADO, CAMPO, ENCABEZADO_TABLA, ETIQUETA, MENSAJE_ERROR, MENSAJE_OK, PILDORA, PILDORA_ACTIVA,
   PILDORA_INACTIVA, SECCION, SUBTITULO_PAGINA, TITULO_PAGINA,
@@ -39,6 +41,8 @@ export function Especialistas() {
   // El formulario devuelve aquí un mensaje de éxito (equivale a messages.success de Django)
   const [mensaje, setMensaje] = useState(location.state?.mensaje ?? "");
   const [ocupado, setOcupado] = useState(null);       // id de la especialista que se está activando/desactivando
+  // Ventana para agregar ({ id: null }) o editar ({ id, nombre }) sobre el listado
+  const [formulario, setFormulario] = useState(null);
 
   // Borra el mensaje del historial para que no vuelva a salir al recargar
   useEffect(() => {
@@ -108,9 +112,9 @@ export function Especialistas() {
           <h1 className={TITULO_PAGINA}>Especialistas</h1>
           <p className={SUBTITULO_PAGINA}>Personal que atiende en cada local, con sus servicios, comisión y horario.</p>
         </div>
-        <Link to={`/especialistas/nueva${local ? `?local=${local}` : ""}`} className={BOTON_DESTACADO}>
+        <button type="button" onClick={() => setFormulario({ id: null })} className={`${BOTON_DESTACADO} cursor-pointer`}>
           <Plus size={20} aria-hidden="true" /> Agregar especialista
-        </Link>
+        </button>
       </div>
 
       <section className={SECCION}>
@@ -236,12 +240,13 @@ export function Especialistas() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2">
-                      <Link
-                        to={`/especialistas/${e.id}/editar`}
-                        className="flex min-h-11 items-center gap-1 rounded-lg border border-[#b5368f] bg-white px-3 font-semibold text-[#b5368f] transition hover:bg-[#f7e3f1]"
+                      <button
+                        type="button"
+                        onClick={() => setFormulario({ id: e.id, nombre: `${e.nombre} ${e.apellido}` })}
+                        className="flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border border-[#b5368f] bg-white px-3 font-semibold text-[#b5368f] transition hover:bg-[#f7e3f1]"
                       >
                         <Pencil size={16} /> Editar
-                      </Link>
+                      </button>
                       <button
                         type="button"
                         onClick={() => cambiarEstado(e)}
@@ -259,6 +264,29 @@ export function Especialistas() {
         </div>
       )}
       </section>
+
+      {/* Agregar o editar en una ventana sobre el listado (el fondo queda oscurecido y difuminado) */}
+      {formulario && (
+        <ModalReservas
+          titulo={formulario.id ? "Editar especialista" : "Agregar especialista"}
+          subtitulo={formulario.id ? formulario.nombre : "Datos, servicios con su comisión y horario de trabajo."}
+          ancho="max-w-3xl"
+          onCerrar={() => setFormulario(null)}
+        >
+          <PanelFormEspecialista
+            key={formulario.id ?? "nueva"}
+            id={formulario.id}
+            localInicial={local}
+            onGuardado={(texto) => {
+              setFormulario(null);
+              setError("");
+              setMensaje(texto);
+              setRecarga((n) => n + 1);
+            }}
+            onCancelar={() => setFormulario(null)}
+          />
+        </ModalReservas>
+      )}
     </Sidebar>
   );
 }
