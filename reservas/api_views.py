@@ -29,7 +29,7 @@ from .models import AusenciaEspecialista, Cliente, Reserva
 from .permissions import EsAdministrador, EsRecepcionista, EsTrabajador, LecturaRecepcionEscrituraAdmin, MismoLocal
 from .serializers import (AusenciaSerializer, CancelarSerializer, ClienteSerializer, EspecialistaSerializer, EstadoSerializer,
                           LocalSerializer, ObservacionSerializer, ReprogramarSerializer, ReservaSerializer, ServicioSerializer,
-                          errores_del_modelo)
+                          MENSAJE_TELEFONO_CON_LETRAS, errores_del_modelo, telefono_tiene_caracteres_invalidos)
 from .views_clientes import normalizar_telefono
 
 _FECHA_HORA = serializers.DateTimeField()
@@ -296,6 +296,8 @@ class ClienteViewSet(viewsets.ModelViewSet):
     queryset = Cliente.objects.all()
 
     def list(self, request, *args, **kwargs):
+        if telefono_tiene_caracteres_invalidos(request.query_params.get("telefono", "")):
+            return Response({"telefono": [MENSAJE_TELEFONO_CON_LETRAS]}, status=status.HTTP_400_BAD_REQUEST)
         telefono = normalizar_telefono(request.query_params.get("telefono", ""))
         if not telefono:
             return Response({"telefono": "Indique el teléfono a buscar (?telefono=...)."},
