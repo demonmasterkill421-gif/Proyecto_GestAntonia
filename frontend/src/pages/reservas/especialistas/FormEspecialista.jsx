@@ -24,14 +24,14 @@ const CAMPOS_HORARIO = [
 const hhmm = (valor) => (valor ? String(valor).slice(0, 5) : ""); // "09:00:00" -> "09:00"
 
 const ESTILO_CAMPO =
-  "min-h-11 w-full rounded-lg border bg-white px-3 text-lg focus:border-[#b5368f] focus:outline-none";
+  "h-12 w-full rounded-lg border bg-white px-3 text-base text-[#1f1218] focus:border-[#b5368f] focus:outline-none focus:ring-2 focus:ring-[#b5368f]/30";
 
 function Campo({ id, etiqueta, error, ayuda, children }) {
   return (
     <div className="mb-4">
-      <label htmlFor={id} className="mb-1 block font-semibold text-[#1f1218]">{etiqueta}</label>
+      <label htmlFor={id} className="mb-1 block text-base font-semibold text-[#9c2d7b]">{etiqueta}</label>
       {children}
-      {ayuda && <p className="mt-1 text-sm text-gray-500">{ayuda}</p>}
+      {ayuda && <p className="mt-1 text-sm text-[#9c2d7b]/80">{ayuda}</p>}
       {error && <p className="mt-1 text-sm text-red-700">{textoError(error)}</p>}
     </div>
   );
@@ -191,28 +191,29 @@ export function FormEspecialista() {
     }
   };
 
-  const borde = (campo) => (errores[campo] ? "border-red-400" : "border-gray-300");
+  const borde = (campo) => (errores[campo] ? "border-red-400" : "border-[#e6b8d4]");
 
   return (
     <Sidebar>
-      <p className="text-gray-600">
+      <p className="text-base text-gray-600">
         <Link to="/especialistas" className="text-[#b5368f] hover:underline">Especialistas</Link> ›{" "}
         {esNueva ? "Nueva especialista" : "Editar especialista"}
       </p>
-      <h1 className="mb-6 mt-1 text-4xl font-bold text-[#1f1218]">
+      <h1 className="mb-6 mt-1 text-3xl font-bold text-[#a8238f]">
         {esNueva ? "Nueva especialista" : `Editar a ${datos.nombre} ${datos.apellido}`.trim()}
       </h1>
 
       {errorGeneral && (
-        <p role="alert" className="mb-4 max-w-2xl rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700">
+        <p role="alert" className="mb-4 max-w-3xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-base text-red-800">
           {errorGeneral}
         </p>
       )}
 
       {cargando ? (
-        <p className="text-gray-600">Cargando datos…</p>
+        <p className="text-base font-medium text-[#9c2d7b]">Cargando datos…</p>
       ) : (
-        <form onSubmit={guardar} noValidate className="max-w-2xl rounded-xl border border-gray-200 bg-white p-6">
+        <section className="max-w-3xl rounded-3xl border border-[#e6b8d4] bg-[#f7e3f1] p-4 shadow-lg shadow-[#b5368f]/15 sm:p-6">
+        <form onSubmit={guardar} noValidate className="rounded-2xl border border-[#e6b8d4] bg-white p-6 shadow-sm shadow-[#b5368f]/10">
           <div className="grid gap-x-4 sm:grid-cols-2">
             <Campo id="nombre" etiqueta="Nombre" error={errores.nombre}>
               <input id="nombre" value={datos.nombre} onChange={cambiar("nombre")} className={`${ESTILO_CAMPO} ${borde("nombre")}`} />
@@ -264,22 +265,22 @@ export function FormEspecialista() {
           </Campo>
 
           {/* Servicios que realiza y su comisión en cada uno */}
-          <fieldset className="mb-4 min-w-0 rounded-lg border border-gray-200 p-4">
-            <legend className="px-1 font-semibold text-[#1f1218]">Servicios que realiza y su comisión</legend>
-            <p className="mb-3 text-sm text-gray-500">
+          <fieldset className="mb-4 min-w-0 rounded-2xl border border-[#e6b8d4] bg-[#fbeef6] p-4">
+            <legend className="rounded-full bg-[#b5368f] px-3 py-0.5 text-base font-semibold text-white">Servicios que realiza y su comisión</legend>
+            <p className="mb-3 text-sm text-[#9c2d7b]">
               Elige un servicio y agrégalo. Solo se le podrán agendar los servicios de la tabla, y cada uno puede tener
               un % distinto.
             </p>
 
             <div className="mb-4 flex flex-wrap items-end gap-3">
               <div className="min-w-48 flex-1">
-                <label htmlFor="servicio-nuevo" className="mb-1 block text-sm text-gray-600">Agregar servicio</label>
+                <label htmlFor="servicio-nuevo" className="mb-1 block text-sm font-semibold text-[#9c2d7b]">Agregar servicio</label>
                 <select
                   id="servicio-nuevo"
                   value={porAgregar}
                   onChange={(ev) => setPorAgregar(ev.target.value)}
                   disabled={disponibles.length === 0}
-                  className={`${ESTILO_CAMPO} border-gray-300 disabled:bg-gray-100`}
+                  className={`${ESTILO_CAMPO} border-[#e6b8d4] disabled:bg-[#fbeef6]`}
                 >
                   <option value="">
                     {catalogo.length === 0
@@ -304,18 +305,18 @@ export function FormEspecialista() {
             </div>
 
             {asignados.length === 0 ? (
-              <p className="rounded-lg bg-gray-50 px-4 py-3 text-gray-600">Aún no tiene servicios asignados.</p>
+              <p className="rounded-lg bg-white px-4 py-3 text-[#9c2d7b]">Aún no tiene servicios asignados.</p>
             ) : (
               <table className="w-full text-left">
                 <thead>
-                  <tr className="border-b border-gray-200 text-sm text-gray-600">
+                  <tr className="border-b border-[#e6b8d4] text-sm text-[#9c2d7b]">
                     <th className="py-2 pr-3 font-semibold">Servicio</th>
                     <th className="hidden py-2 pr-3 font-semibold sm:table-cell">Duración</th>
                     <th className="py-2 pr-3 font-semibold">Comisión</th>
                     <th className="py-2"><span className="sr-only">Quitar</span></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-[#f0cfe3]">
                   {asignados.map((a) => (
                     <tr key={a.servicio}>
                       <td className="py-2 pr-3">{a.nombre}</td>
@@ -334,7 +335,7 @@ export function FormEspecialista() {
                             value={a.porcentaje}
                             onChange={(ev) => cambiarPorcentaje(a.servicio, ev.target.value)}
                             className={`min-h-11 w-24 rounded-lg border bg-white px-3 text-lg focus:border-[#b5368f] focus:outline-none ${
-                              erroresFila[a.servicio] ? "border-red-400" : "border-gray-300"
+                              erroresFila[a.servicio] ? "border-red-400" : "border-[#e6b8d4]"
                             }`}
                           />
                           <span className="text-gray-600">%</span>
@@ -364,9 +365,9 @@ export function FormEspecialista() {
           </fieldset>
 
           {/* Horario de trabajo: la agenda no deja agendar fuera de él ni en el desayuno */}
-          <fieldset className="mb-4 min-w-0 rounded-lg border border-gray-200 p-4">
-            <legend className="px-1 font-semibold text-[#1f1218]">Horario de trabajo</legend>
-            <p className="mb-3 text-sm text-gray-500">
+          <fieldset className="mb-4 min-w-0 rounded-2xl border border-[#e6b8d4] bg-[#fbeef6] p-4">
+            <legend className="rounded-full bg-[#b5368f] px-3 py-0.5 text-base font-semibold text-white">Horario de trabajo</legend>
+            <p className="mb-3 text-sm text-[#9c2d7b]">
               Igual todos los días. En la agenda, el desayuno y las horas fuera del horario quedan bloqueados.
               Si lo dejas vacío, se puede agendar en todo el horario del local.
             </p>
@@ -379,7 +380,7 @@ export function FormEspecialista() {
                     step="900"
                     value={horario[campo]}
                     onChange={(ev) => setHorario({ ...horario, [campo]: ev.target.value })}
-                    className={`${ESTILO_CAMPO} ${errores.horario?.[campo] ? "border-red-400" : "border-gray-300"}`}
+                    className={`${ESTILO_CAMPO} ${errores.horario?.[campo] ? "border-red-400" : "border-[#e6b8d4]"}`}
                   />
                 </Campo>
               ))}
@@ -420,18 +421,19 @@ export function FormEspecialista() {
             <button
               type="submit"
               disabled={guardando}
-              className="min-h-11 cursor-pointer rounded-lg bg-[#b5368f] px-6 text-lg font-semibold text-white transition hover:bg-[#9c2d7b] active:scale-95 disabled:cursor-wait disabled:opacity-60"
+              className="h-11 cursor-pointer rounded-lg bg-[#b5368f] px-6 text-base font-semibold text-white shadow-md shadow-[#b5368f]/30 transition hover:bg-[#9c2d7b] disabled:cursor-wait disabled:opacity-60"
             >
               {guardando ? "Guardando…" : "Guardar"}
             </button>
             <Link
               to="/especialistas"
-              className="flex min-h-11 items-center rounded-lg border border-gray-300 px-6 text-lg text-[#1f1218] transition hover:bg-[#f7e3f1]"
+              className="flex h-11 items-center rounded-lg border border-[#b5368f] bg-white px-6 text-base font-semibold text-[#b5368f] transition hover:bg-[#f7e3f1]"
             >
               Cancelar
             </Link>
           </div>
         </form>
+        </section>
       )}
     </Sidebar>
   );

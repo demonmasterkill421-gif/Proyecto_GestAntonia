@@ -1,12 +1,26 @@
 // 3.8c · Edson: especialistas por local (versión React de la pantalla Django 2.4). Solo la administradora.
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Pencil, Plus, Power } from "lucide-react";
+import { Pencil, Plus, Power, Search, Users } from "lucide-react";
 import { Sidebar } from "../../../components/Sidebar";
 import { useTitulo } from "../../../hooks/useTitulo";
 import { listarLocales } from "../../../api/locales.api";
 import { activarEspecialista, desactivarEspecialista, listarEspecialistas } from "../../../api/reservas.api";
-import { etiquetaCargo, mensajeGeneral, mostrarPorcentaje } from "./utilidades";
+import { CARGOS, etiquetaCargo, mensajeGeneral, mostrarPorcentaje } from "./utilidades";
+import {
+  BOTON_DESTACADO, CAMPO, ENCABEZADO_TABLA, ETIQUETA, MENSAJE_ERROR, MENSAJE_OK, PILDORA, PILDORA_ACTIVA,
+  PILDORA_INACTIVA, SECCION, SUBTITULO_PAGINA, TITULO_PAGINA,
+} from "../comun/estilos";
+
+// Filtro por estado: así, con 30 o 50 especialistas, se separan las que siguen trabajando de las que no.
+const ESTADOS_FILTRO = [
+  { valor: "activas", texto: "Activas" },
+  { valor: "inactivas", texto: "Inactivas" },
+  { valor: "todas", texto: "Todas" },
+];
+
+// Para buscar sin importar mayúsculas ni tildes ("josé" encuentra "Jose")
+const normalizar = (texto) => String(texto ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 export function Especialistas() {
   useTitulo("Especialistas");
@@ -14,6 +28,9 @@ export function Especialistas() {
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const local = params.get("local") ?? "";            // "" = todos los locales
+  const estado = params.get("estado") ?? "activas";   // activas · inactivas · todas
+  const [busqueda, setBusqueda] = useState("");
+  const [cargo, setCargo] = useState("");
 
   const [locales, setLocales] = useState([]);
   const [especialistas, setEspecialistas] = useState([]);
@@ -43,10 +60,25 @@ export function Especialistas() {
     return () => { vigente = false; };
   }, [local, recarga]);
 
-  const cambiarLocal = (valor) => {
-    setCargando(true);
-    setParams(valor ? { local: valor } : {});
+  // Los filtros quedan en la dirección (?local=&estado=) para volver a la misma vista desde el formulario
+  const cambiarFiltro = (clave, valor) => {
+    const nuevos = { local, estado };
+    nuevos[clave] = valor;
+    if (clave === "local") setCargando(true);
+    setParams(Object.fromEntries(Object.entries(nuevos).filter(([c, v]) => v && !(c === "estado" && v === "activas"))));
   };
+
+  // Conteos por estado (del local elegido) y lista filtrada por estado, cargo y búsqueda
+  const cuenta = {
+    activas: especialistas.filter((e) => e.activa).length,
+    inactivas: especialistas.filter((e) => !e.activa).length,
+    todas: especialistas.length,
+  };
+  const texto = normalizar(busqueda.trim());
+  const visibles = especialistas.filter((e) =>
+    (estado === "todas" || (estado === "activas" ? e.activa : !e.activa))
+    && (!cargo || e.cargo === cargo)
+    && (!texto || normalizar(`${e.nombre} ${e.apellido} ${e.email}`).includes(texto)));
 
   // Desactivar o activar. La API no deja desactivar si tiene reservas futuras y lo explica en "detail".
   const cambiarEstado = async (e) => {
@@ -71,47 +103,96 @@ export function Especialistas() {
 
   return (
     <Sidebar>
-      <p className="text-lg text-gray-600">Administración</p>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-4xl font-bold text-[#1f1218]">Especialistas por local</h1>
-        <Link
-          to={`/especialistas/nueva${local ? `?local=${local}` : ""}`}
-          className="flex min-h-11 items-center gap-2 rounded-lg bg-[#b5368f] px-5 text-lg font-semibold text-white transition hover:bg-[#9c2d7b] active:scale-95"
-        >
-          <Plus size={20} /> Agregar especialista
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className={TITULO_PAGINA}>Especialistas</h1>
+          <p className={SUBTITULO_PAGINA}>Personal que atiende en cada local, con sus servicios, comisión y horario.</p>
+        </div>
+        <Link to={`/especialistas/nueva${local ? `?local=${local}` : ""}`} className={BOTON_DESTACADO}>
+          <Plus size={20} aria-hidden="true" /> Agregar especialista
         </Link>
       </div>
 
-      <div className="mb-5 max-w-sm">
-        <label htmlFor="filtro-local" className="mb-1 block font-semibold text-[#1f1218]">Local</label>
-        <select
-          id="filtro-local"
-          value={local}
-          onChange={(ev) => cambiarLocal(ev.target.value)}
-          className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-lg focus:border-[#b5368f] focus:outline-none"
-        >
-          <option value="">Todos los locales</option>
-          {locales.map((l) => (
-            <option key={l.id} value={l.id}>{l.nombre}</option>
+      <section className={SECCION}>
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#b5368f] text-white shadow-md shadow-[#b5368f]/30">
+            <Users size={22} aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-xl font-bold text-[#1f1218] sm:text-2xl">Listado de especialistas</h2>
+            <p className="text-base font-medium text-[#9c2d7b]">
+              {cuenta.activas} activas · {cuenta.inactivas} inactivas{local ? "" : " · todos los locales"}
+            </p>
+          </div>
+        </div>
+
+        {/* Filtros: estado, local, cargo y búsqueda por nombre o correo */}
+        <div role="radiogroup" aria-label="Estado de las especialistas" className="mb-4 flex flex-wrap gap-2">
+          {ESTADOS_FILTRO.map((f) => (
+            <button
+              key={f.valor}
+              type="button"
+              role="radio"
+              aria-checked={estado === f.valor}
+              onClick={() => cambiarFiltro("estado", f.valor)}
+              className={`${PILDORA} ${estado === f.valor ? PILDORA_ACTIVA : PILDORA_INACTIVA}`}
+            >
+              {f.texto} ({cuenta[f.valor]})
+            </button>
           ))}
-        </select>
-      </div>
+        </div>
+        <div className="mb-5 grid gap-4 md:grid-cols-3">
+          <div>
+            <label htmlFor="buscar-especialista" className={ETIQUETA}>Buscar</label>
+            <div className="relative">
+              <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9c2d7b]" />
+              <input
+                id="buscar-especialista"
+                type="search"
+                value={busqueda}
+                onChange={(ev) => setBusqueda(ev.target.value)}
+                placeholder="Nombre, apellido o correo"
+                className={`${CAMPO} pl-10`}
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="filtro-local" className={ETIQUETA}>Local</label>
+            <select id="filtro-local" value={local} onChange={(ev) => cambiarFiltro("local", ev.target.value)} className={CAMPO}>
+              <option value="">Todos los locales</option>
+              {locales.map((l) => (
+                <option key={l.id} value={l.id}>{l.nombre}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="filtro-cargo" className={ETIQUETA}>Cargo</label>
+            <select id="filtro-cargo" value={cargo} onChange={(ev) => setCargo(ev.target.value)} className={CAMPO}>
+              <option value="">Todos los cargos</option>
+              {CARGOS.map((c) => (
+                <option key={c.valor} value={c.valor}>{c.etiqueta}</option>
+              ))}
+            </select>
+          </div>
+        </div>
 
       {mensaje && (
-        <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-green-800">{mensaje}</p>
+        <p role="status" className={`mb-4 ${MENSAJE_OK}`}>{mensaje}</p>
       )}
       {error && (
-        <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700">{error}</p>
+        <p role="alert" className={`mb-4 ${MENSAJE_ERROR}`}>{error}</p>
       )}
 
       {cargando ? (
-        <p className="text-gray-600">Cargando especialistas…</p>
-      ) : especialistas.length === 0 ? (
-        <p className="text-gray-600">No hay especialistas en este local.</p>
+        <p className="text-base font-medium text-[#9c2d7b]">Cargando especialistas…</p>
+      ) : visibles.length === 0 ? (
+        <p className="rounded-2xl border border-[#e6b8d4] bg-white p-5 text-base text-[#9c2d7b]">
+          {especialistas.length === 0 ? "No hay especialistas en este local." : "Ninguna especialista coincide con los filtros."}
+        </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+        <div className="overflow-x-auto rounded-2xl border border-[#e6b8d4] bg-white shadow-sm shadow-[#b5368f]/10">
           <table className="w-full min-w-[760px] text-left">
-            <thead className="bg-[#f7e3f1] text-[#1f1218]">
+            <thead className={ENCABEZADO_TABLA}>
               <tr>
                 {["Nombre", "Local", "Cargo", "Servicios y comisión", "Reservas futuras", "Estado", "Acciones"].map((t) => (
                   <th key={t} className="px-4 py-3 font-semibold">{t}</th>
@@ -119,8 +200,8 @@ export function Especialistas() {
               </tr>
             </thead>
             <tbody>
-              {especialistas.map((e) => (
-                <tr key={e.id} className={`border-t border-gray-200 ${e.activa ? "" : "bg-gray-50 text-gray-500"}`}>
+              {visibles.map((e) => (
+                <tr key={e.id} className={`border-t border-[#f0cfe3] ${e.activa ? "" : "bg-gray-50 text-gray-500"}`}>
                   <td className="px-4 py-3">
                     <span className="font-medium">{e.nombre} {e.apellido}</span>
                     <span className="block text-sm text-gray-500">{e.email}</span>
@@ -157,7 +238,7 @@ export function Especialistas() {
                     <div className="flex gap-2">
                       <Link
                         to={`/especialistas/${e.id}/editar`}
-                        className="flex min-h-11 items-center gap-1 rounded-lg border border-gray-300 px-3 text-[#1f1218] transition hover:bg-[#f7e3f1]"
+                        className="flex min-h-11 items-center gap-1 rounded-lg border border-[#b5368f] bg-white px-3 font-semibold text-[#b5368f] transition hover:bg-[#f7e3f1]"
                       >
                         <Pencil size={16} /> Editar
                       </Link>
@@ -165,7 +246,7 @@ export function Especialistas() {
                         type="button"
                         onClick={() => cambiarEstado(e)}
                         disabled={ocupado === e.id}
-                        className="flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border border-gray-300 px-3 transition hover:bg-[#f7e3f1] disabled:cursor-wait disabled:opacity-60"
+                        className="flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border border-[#e6b8d4] bg-white px-3 text-[#1f1218] transition hover:bg-[#f7e3f1] disabled:cursor-wait disabled:opacity-60"
                       >
                         <Power size={16} /> {e.activa ? "Desactivar" : "Activar"}
                       </button>
@@ -177,6 +258,7 @@ export function Especialistas() {
           </table>
         </div>
       )}
+      </section>
     </Sidebar>
   );
 }

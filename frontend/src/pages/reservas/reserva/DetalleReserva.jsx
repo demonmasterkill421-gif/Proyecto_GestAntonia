@@ -14,6 +14,7 @@ import { ESTADOS, estadoDe } from "../comun/estados";
 import { AvisoObservacion } from "../comun/AvisoObservacion";
 import { BotonWhatsApp } from "../comun/BotonWhatsApp";
 import { MENSAJES } from "../comun/whatsapp";
+import { limitesDeFecha } from "../comun/fechas";
 
 // 3.8b · Detalle de una reserva, con reprogramar y cancelar.
 // Las reglas (cero topes, motivo obligatorio, no tocar canceladas o atendidas)
@@ -46,15 +47,15 @@ const conMayuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
 // Clases compartidas (mismo estilo que Nueva reserva y la agenda)
 const CAMPO =
-  "min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 text-lg focus:border-[#b5368f] focus:outline-none";
+  "h-12 w-full rounded-lg border border-[#e6b8d4] bg-white px-3 text-base text-[#1f1218] focus:border-[#b5368f] focus:outline-none focus:ring-2 focus:ring-[#b5368f]/30";
 const BOTON =
-  "inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg bg-[#b5368f] px-6 text-lg font-semibold text-white transition hover:bg-[#9c2d7b] active:scale-95 disabled:cursor-wait disabled:opacity-60";
+  "inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#b5368f] px-5 text-base font-semibold text-white shadow-md shadow-[#b5368f]/30 transition hover:bg-[#9c2d7b] disabled:cursor-wait disabled:opacity-60";
 const BOTON_PELIGRO =
-  "inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg bg-red-700 px-6 text-lg font-semibold text-white transition hover:bg-red-800 active:scale-95 disabled:cursor-wait disabled:opacity-60";
+  "inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-red-700 px-5 text-base font-semibold text-white transition hover:bg-red-800 disabled:cursor-wait disabled:opacity-60";
 const BOTON_BORDE =
-  "inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg border border-[#b5368f] bg-white px-4 text-[#b5368f] transition hover:bg-[#f7e3f1]";
-const ALERTA_ERROR = "mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700";
-const ALERTA_OK = "mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-green-800";
+  "inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#b5368f] bg-white px-4 text-base font-semibold text-[#b5368f] transition hover:bg-[#f7e3f1]";
+const ALERTA_ERROR = "mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-base text-red-800";
+const ALERTA_OK = "mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-base text-green-800";
 const ENLACE = "text-[#b5368f] hover:underline";
 
 function Dato({ etiqueta, children }) {
@@ -245,7 +246,7 @@ export function DetalleReserva() {
   if (errorCarga) {
     return (
       <Sidebar>
-        <div className="max-w-2xl rounded-xl border border-gray-200 bg-white p-6">
+        <div className="max-w-3xl rounded-3xl border border-[#e6b8d4] bg-white p-6 shadow-lg shadow-[#b5368f]/15">
           <h1 className="mb-3 text-3xl font-bold text-[#1f1218]">Reserva no disponible</h1>
           <div className={ALERTA_ERROR} role="alert">{errorCarga}</div>
           <Link to="/agenda" className={ENLACE}>← Volver a la agenda</Link>
@@ -268,12 +269,12 @@ export function DetalleReserva() {
 
   return (
     <Sidebar>
-      <div className="max-w-2xl rounded-xl border border-gray-200 bg-white p-6">
+      <div className="max-w-3xl rounded-3xl border border-[#e6b8d4] bg-white p-6 shadow-lg shadow-[#b5368f]/15">
         <p className="mb-1 text-gray-600">
           <Link to={volver} className={ENLACE}>Agenda</Link> › Reserva N.º {reserva.id}
         </p>
         <div className="mb-4 flex flex-wrap items-center gap-3">
-          <h1 className="text-4xl font-bold text-[#1f1218]">Detalle de reserva</h1>
+          <h1 className="text-3xl font-bold text-[#a8238f]">Detalle de reserva</h1>
           <span className={`rounded-full px-3 py-1 text-sm font-semibold ${est.chip}`}>
             {est.nombre}
           </span>
@@ -317,7 +318,7 @@ export function DetalleReserva() {
 
         {/* Modificar estado (también se puede con clic derecho en la agenda) */}
         <div className="mb-6">
-          <label htmlFor="nuevo-estado" className="mb-1 block font-semibold text-[#1f1218]">Modificar estado</label>
+          <label htmlFor="nuevo-estado" className="mb-1 block text-base font-semibold text-[#9c2d7b]">Modificar estado</label>
           <div className="flex flex-wrap gap-2">
             <select
               id="nuevo-estado"
@@ -360,16 +361,18 @@ export function DetalleReserva() {
 
         {/* Reprogramar */}
         {editable && modo === "reprogramar" && (
-          <form onSubmit={reprogramar} className="mb-4 rounded-lg border border-gray-200 p-4" noValidate>
+          <form onSubmit={reprogramar} className="mb-4 rounded-2xl border border-[#e6b8d4] bg-[#fbeef6] p-4" noValidate>
             <h2 className="mb-3 text-2xl font-bold text-[#1f1218]">Reprogramar</h2>
             {listaErrores}
-            <label htmlFor="nuevo-inicio" className="mb-1 block font-semibold text-[#1f1218]">
+            <label htmlFor="nuevo-inicio" className="mb-1 block text-base font-semibold text-[#9c2d7b]">
               Nueva fecha y hora
             </label>
             <input
               id="nuevo-inicio"
               type="datetime-local"
               className={`${CAMPO} mb-4`}
+              min={limitesDeFecha().min}
+              max={limitesDeFecha().max}
               value={nuevoInicio}
               onChange={(e) => setNuevoInicio(e.target.value)}
             />
@@ -412,14 +415,14 @@ export function DetalleReserva() {
               {fechaLarga(reserva.inicio)} a las {horaDe(reserva.inicio)}? El horario quedará libre.
             </p>
             {listaErrores}
-            <label htmlFor="motivo" className="mb-1 block font-semibold text-[#1f1218]">
+            <label htmlFor="motivo" className="mb-1 block text-base font-semibold text-[#9c2d7b]">
               Motivo (obligatorio)
             </label>
             <textarea
               id="motivo"
               rows={3}
               maxLength={200}
-              className="mb-4 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-lg focus:border-[#b5368f] focus:outline-none"
+              className="mb-4 w-full rounded-lg border border-[#e6b8d4] bg-white px-3 py-2 text-lg focus:border-[#b5368f] focus:outline-none"
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
               placeholder="Ej.: la clienta avisó que no puede asistir"
@@ -436,11 +439,11 @@ export function DetalleReserva() {
         )}
 
         {/* Histórico de la clienta (como «Histórico del Cliente» de Reservo) */}
-        <section className="mt-8 border-t border-gray-200 pt-6">
+        <section className="mt-8 border-t border-[#f0cfe3] pt-6">
           <h2 className="mb-3 text-2xl font-bold text-[#1f1218]">Histórico de {reserva.cliente_nombre}</h2>
 
           {/* Observación interna: hechos concretos (ej. «3 inasistencias sin aviso»), no opiniones sobre la persona */}
-          <div className="mb-5 rounded-lg border border-gray-200 p-4">
+          <div className="mb-5 rounded-2xl border border-[#e6b8d4] bg-[#fbeef6] p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-[#1f1218]">Observación de la clienta</h3>
               {!editandoObs && (
@@ -478,7 +481,7 @@ export function DetalleReserva() {
                   value={textoObs}
                   onChange={(e) => setTextoObs(e.target.value)}
                   placeholder="Describe hechos concretos. Ej.: 3 inasistencias sin aviso (oct–nov)."
-                  className="mb-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 focus:border-[#b5368f] focus:outline-none"
+                  className="mb-2 w-full rounded-lg border border-[#e6b8d4] bg-white px-3 py-2 focus:border-[#b5368f] focus:outline-none"
                 />
                 <p className="mb-3 text-sm text-gray-500">Déjala vacía y guarda para quitarla.</p>
                 {errorObs && <p className="mb-2 text-red-700" role="alert">{errorObs}</p>}

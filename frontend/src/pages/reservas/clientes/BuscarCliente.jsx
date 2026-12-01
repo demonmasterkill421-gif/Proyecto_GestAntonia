@@ -1,47 +1,45 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { Search, UserPlus } from "lucide-react";
 import { buscarCliente, crearCliente } from "../../../api/reservas.api";
 import { useTitulo } from "../../../hooks/useTitulo";
 import { Sidebar } from "../../../components/Sidebar";
 import { BotonWhatsApp } from "../comun/BotonWhatsApp";
 import { MENSAJES } from "../comun/whatsapp";
 import { AvisoObservacion } from "../comun/AvisoObservacion";
+import {
+  BOTON_PRIMARIO, CAMPO, ETIQUETA, SECCION, SUBTITULO_PAGINA, TARJETA, TEXTO_ERROR, TITULO_PAGINA,
+} from "../comun/estilos";
 import { GestionCliente } from "./GestionCliente";
 
-export default function BuscarCliente() {
-  useTitulo("Buscar Cliente");
-  const navigate = useNavigate(); 
-  
-  const [searchParams] = useSearchParams();
-  const especialistaId = searchParams.get("especialista") || "";
-  const inicio = searchParams.get("inicio") || "";
-
+// Buscar a la clienta por teléfono o registrarla. Se usa en la ventana «Agendar» de la agenda
+// y en la página /agenda/clientes. onElegir(id) recibe la clienta elegida o recién registrada.
+export function PanelBuscarCliente({ onElegir }) {
   const [telefonoBuscado, setTelefonoBuscado] = useState("");
   const [clienteEncontrado, setClienteEncontrado] = useState(null);
   const [busquedaRealizada, setBusquedaRealizada] = useState(false);
   const [cargando, setCargando] = useState(false);
-  
+
   const [nombre, setNombre] = useState("");
   const [telefonoNuevo, setTelefonoNuevo] = useState("");
   const [consentimiento, setConsentimiento] = useState(false);
-  
+
   const [errores, setErrores] = useState({});
 
   const manejarBusqueda = async (e) => {
-    e.preventDefault(); 
+    e.preventDefault();
     if (!telefonoBuscado) return;
-    
+
     setCargando(true);
     setErrores({});
     setClienteEncontrado(null);
-    
+
     try {
       const respuesta = await buscarCliente(telefonoBuscado);
-      
       if (respuesta.data.length > 0) {
-        setClienteEncontrado(respuesta.data[0]); 
+        setClienteEncontrado(respuesta.data[0]);
       } else {
-        setTelefonoNuevo(telefonoBuscado); 
+        setTelefonoNuevo(telefonoBuscado);
       }
       setBusquedaRealizada(true);
     } catch (error) {
@@ -53,23 +51,15 @@ export default function BuscarCliente() {
 
   const manejarRegistro = async (e) => {
     e.preventDefault();
-    
     if (!consentimiento) {
       setErrores({ consentimiento: ["Debe aceptar el uso de datos (Ley 19.628)."] });
       return;
     }
-
     setCargando(true);
     setErrores({});
-
     try {
-      const respuesta = await crearCliente({ 
-        nombre, 
-        telefono: telefonoNuevo, 
-        consentimiento: true 
-      });
-      
-      irANuevaReserva(respuesta.data.id);
+      const respuesta = await crearCliente({ nombre, telefono: telefonoNuevo, consentimiento: true });
+      onElegir(respuesta.data.id);
     } catch (error) {
       if (error.response?.data) setErrores(error.response.data);
     } finally {
@@ -77,139 +67,123 @@ export default function BuscarCliente() {
     }
   };
 
+  return (
+    <div className="text-[#1f1218]">
+      <form onSubmit={manejarBusqueda} className="flex items-end gap-2">
+        <div className="flex-grow">
+          <label htmlFor="buscar-telefono" className={ETIQUETA}>Teléfono de la clienta</label>
+          <input
+            id="buscar-telefono"
+            type="text"
+            autoFocus
+            placeholder="+56 9 1234 5678"
+            value={telefonoBuscado}
+            onChange={(e) => setTelefonoBuscado(e.target.value)}
+            className={CAMPO}
+          />
+        </div>
+        <button type="submit" disabled={cargando} className={`${BOTON_PRIMARIO} h-12`}>
+          <Search size={18} aria-hidden="true" /> {cargando ? "Buscando…" : "Buscar"}
+        </button>
+      </form>
+      {errores.telefono && !busquedaRealizada && <p className={TEXTO_ERROR}>{errores.telefono[0]}</p>}
+
+      {busquedaRealizada && (
+        <div className="mt-5 border-t border-[#f0cfe3] pt-5">
+          {clienteEncontrado ? (
+            <div className="rounded-2xl border border-[#e6b8d4] bg-[#fbeef6] p-4">
+              <h3 className="mb-2 text-lg font-bold text-[#a8238f]">Clienta encontrada</h3>
+              <p className="mb-1"><span className="font-semibold text-[#9c2d7b]">Nombre:</span> {clienteEncontrado.nombre}</p>
+              <AvisoObservacion texto={clienteEncontrado.observacion} />
+              <div className="mb-4 flex flex-wrap items-center gap-3">
+                <p><span className="font-semibold text-[#9c2d7b]">Teléfono:</span> {clienteEncontrado.telefono}</p>
+                <BotonWhatsApp
+                  telefono={clienteEncontrado.telefono}
+                  texto="Escribir por WhatsApp"
+                  mensaje={MENSAJES.saludo.texto(clienteEncontrado)}
+                />
+              </div>
+
+              {/* Corregir sus datos o, a pedido de ella, eliminarlos (ley 21.719) */}
+              <GestionCliente
+                key={clienteEncontrado.id}
+                cliente={clienteEncontrado}
+                onActualizada={setClienteEncontrado}
+                onEliminada={() => {
+                  setClienteEncontrado(null);
+                  setBusquedaRealizada(false);
+                  setTelefonoBuscado("");
+                }}
+              />
+
+              <button type="button" onClick={() => onElegir(clienteEncontrado.id)} className={`${BOTON_PRIMARIO} w-full`}>
+                Confirmar y agendar
+              </button>
+            </div>
+          ) : (
+            <div>
+              <h3 className="mb-4 flex items-center gap-2 text-lg font-bold text-[#a8238f]">
+                <UserPlus size={20} aria-hidden="true" /> Clienta no encontrada. Registrar nueva:
+              </h3>
+              <form onSubmit={manejarRegistro} noValidate>
+                <div className="mb-4">
+                  <label htmlFor="nueva-nombre" className={ETIQUETA}>Nombre completo</label>
+                  <input id="nueva-nombre" type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} className={CAMPO} />
+                  {errores.nombre && <p className={TEXTO_ERROR}>{errores.nombre[0]}</p>}
+                </div>
+                <div className="mb-4">
+                  <label htmlFor="nueva-telefono" className={ETIQUETA}>Teléfono</label>
+                  <input id="nueva-telefono" type="text" value={telefonoNuevo} onChange={(e) => setTelefonoNuevo(e.target.value)} className={CAMPO} />
+                  {errores.telefono && <p className={TEXTO_ERROR}>{errores.telefono[0]}</p>}
+                </div>
+                <label htmlFor="consentimiento" className="mb-1 flex items-center gap-2 text-base font-semibold text-[#9c2d7b]">
+                  <input
+                    id="consentimiento"
+                    type="checkbox"
+                    checked={consentimiento}
+                    onChange={(e) => setConsentimiento(e.target.checked)}
+                    className="h-5 w-5 accent-[#b5368f]"
+                  />
+                  Acepta el uso de sus datos (Ley 19.628 / 21.719)
+                </label>
+                {errores.consentimiento && <p className={TEXTO_ERROR}>{errores.consentimiento[0]}</p>}
+                <button type="submit" disabled={cargando} className={`${BOTON_PRIMARIO} mt-5 w-full`}>
+                  {cargando ? "Registrando…" : "Registrar y continuar"}
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Página /agenda/clientes (se sigue pudiendo abrir directo; desde la agenda se usa la ventana «Agendar»)
+export default function BuscarCliente() {
+  useTitulo("Buscar Cliente");
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const especialistaId = searchParams.get("especialista") || "";
+  const inicio = searchParams.get("inicio") || "";
+
   const irANuevaReserva = (clienteId) => {
     let url = `/agenda/nueva?cliente=${clienteId}`;
-    
     if (especialistaId) url += `&especialista=${especialistaId}`;
     if (inicio) url += `&inicio=${inicio}`;
-    
     navigate(url);
   };
 
   return (
     <Sidebar>
-      <div className="p-6 max-w-xl mx-auto text-[#1f1218]">
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-          <h1 className="text-2xl font-bold text-[#b5368f] mb-6">Buscar Cliente</h1>
-
-          <form onSubmit={manejarBusqueda} className="mb-6 flex items-end gap-2">
-            <div className="flex-grow">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Teléfono del cliente</label>
-              <input
-                type="text"
-                placeholder="+56 9 1234 5678"
-                value={telefonoBuscado}
-                onChange={(e) => setTelefonoBuscado(e.target.value)}
-                className="w-full min-h-[44px] rounded-lg border-gray-300 border px-3 focus:border-[#b5368f] focus:ring-[#b5368f]"
-              />
-              {errores.telefono && <p className="text-red-700 text-sm mt-1">{errores.telefono[0]}</p>}
-            </div>
-            <button 
-              type="submit" 
-              disabled={cargando}
-              className="min-h-[44px] rounded-lg bg-[#b5368f] px-6 text-white font-medium hover:bg-[#9c2d7b] disabled:opacity-50"
-            >
-              {cargando ? "..." : "Buscar"}
-            </button>
-          </form>
-
-          {busquedaRealizada && (
-            <div className="border-t border-gray-200 pt-6 mt-2">
-              
-              {clienteEncontrado ? (
-                
-                <div className="bg-green-50 border border-green-200 p-4 rounded-lg">
-                  <h3 className="text-lg font-semibold text-green-800 mb-2">Cliente encontrado</h3>
-                  <p className="mb-1"><span className="font-medium">Nombre:</span> {clienteEncontrado.nombre}</p>
-                  <AvisoObservacion texto={clienteEncontrado.observacion} />
-                  <div className="mb-4 flex flex-wrap items-center gap-3">
-                    <p><span className="font-medium">Teléfono:</span> {clienteEncontrado.telefono}</p>
-                    <BotonWhatsApp
-                      telefono={clienteEncontrado.telefono}
-                      texto="Escribir por WhatsApp"
-                      mensaje={MENSAJES.saludo.texto(clienteEncontrado)}
-                    />
-                  </div>
-
-                  {/* Corregir sus datos o, a pedido de ella, eliminarlos (ley 21.719) */}
-                  <GestionCliente
-                    key={clienteEncontrado.id}
-                    cliente={clienteEncontrado}
-                    onActualizada={setClienteEncontrado}
-                    onEliminada={() => {
-                      setClienteEncontrado(null);
-                      setBusquedaRealizada(false);
-                      setTelefonoBuscado("");
-                    }}
-                  />
-                  
-                  <button 
-                    onClick={() => irANuevaReserva(clienteEncontrado.id)}
-                    className="w-full min-h-[44px] rounded-lg bg-[#b5368f] text-white font-medium hover:bg-[#9c2d7b]"
-                  >
-                    Confirmar y Agendar
-                  </button>
-                </div>
-
-              ) : (
-
-                <div>
-                  <h3 className="text-lg font-semibold text-[#b5368f] mb-4">Cliente no encontrado. Registrar nuevo:</h3>
-                  
-                  <form onSubmit={manejarRegistro}>
-                    <div className="mb-4">
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Nombre completo</label>
-                      <input
-                        type="text"
-                        value={nombre}
-                        onChange={(e) => setNombre(e.target.value)}
-                        className="w-full min-h-[44px] rounded-lg border-gray-300 border px-3 focus:border-[#b5368f] focus:ring-[#b5368f]"
-                      />
-                      {errores.nombre && <p className="text-red-700 text-sm mt-1">{errores.nombre[0]}</p>}
-                    </div>
-                    
-                    <div className="mb-4">
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Teléfono</label>
-                      <input
-                        type="text"
-                        value={telefonoNuevo}
-                        onChange={(e) => setTelefonoNuevo(e.target.value)}
-                        className="w-full min-h-[44px] rounded-lg border-gray-300 border px-3 focus:border-[#b5368f] focus:ring-[#b5368f]"
-                      />
-                      {errores.telefono && <p className="text-red-700 text-sm mt-1">{errores.telefono[0]}</p>}
-                    </div>
-
-                    <div className="mb-6 flex items-start">
-                      <div className="flex h-5 items-center">
-                        <input
-                          id="consentimiento"
-                          type="checkbox"
-                          checked={consentimiento}
-                          onChange={(e) => setConsentimiento(e.target.checked)}
-                          className="h-4 w-4 rounded border-gray-300 text-[#b5368f] focus:ring-[#b5368f]"
-                        />
-                      </div>
-                      <div className="ml-3 text-sm">
-                        <label htmlFor="consentimiento" className="font-medium text-gray-700">
-                          Acepto el uso de datos (Ley 19.628 / 21.719)
-                        </label>
-                        {errores.consentimiento && <p className="text-red-700 text-sm mt-1">{errores.consentimiento[0]}</p>}
-                      </div>
-                    </div>
-
-                    <button 
-                      type="submit"
-                      disabled={cargando}
-                      className="w-full min-h-[44px] rounded-lg bg-[#b5368f] text-white font-medium hover:bg-[#9c2d7b] disabled:opacity-50"
-                    >
-                      {cargando ? "Registrando..." : "Registrar y Continuar"}
-                    </button>
-                  </form>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+      <div className="mx-auto max-w-2xl">
+        <h1 className={TITULO_PAGINA}>Buscar clienta</h1>
+        <p className={`${SUBTITULO_PAGINA} mb-6`}>Busca por teléfono o regístrala para agendar.</p>
+        <section className={SECCION}>
+          <div className={TARJETA}>
+            <PanelBuscarCliente onElegir={irANuevaReserva} />
+          </div>
+        </section>
       </div>
     </Sidebar>
   );
