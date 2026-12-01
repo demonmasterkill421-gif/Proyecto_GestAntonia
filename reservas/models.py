@@ -12,6 +12,9 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+# Hasta cuántos días hacia adelante se puede agendar (fechas como el año 2100 son un error de digitación).
+MAX_DIAS_ADELANTE = 365
+
 
 class Cliente(models.Model):
     """Persona que pide la hora. No usa el sistema: la recepcionista la registra."""
@@ -173,6 +176,16 @@ class Reserva(models.Model):
             if ajenos:
                 raise ValidationError({"servicios_adicionales":
                                        f"La especialista no realiza: {', '.join(ajenos)}."})
+        # Fechas posibles: no se agenda ni se reprograma a una hora que ya pasó (se acepta el bloque
+        # de 30 minutos en curso, para atender a quien llega sin hora) ni a más de un año.
+        # _permitir_pasado: solo para cargar los datos de prueba del día, que empiezan a las 10:00.
+        if self.inicio and self._horario_cambio() and not getattr(self, "_permitir_pasado", False):
+            ahora = timezone.localtime()
+            bloque_actual = ahora.replace(minute=0 if ahora.minute < 30 else 30, second=0, microsecond=0)
+            if self.inicio < bloque_actual:
+                raise ValidationError({"inicio": "No se puede agendar en una fecha u hora que ya pasó."})
+            if self.inicio > ahora + timedelta(days=MAX_DIAS_ADELANTE):
+                raise ValidationError({"inicio": "Solo se puede agendar hasta un año hacia adelante."})
         # Horario de la especialista (inicio, término y desayuno) y su asistencia de hoy.
         if self.especialista_id and self.inicio and self.fin and self.ocupa_horario and self._horario_cambio():
             from .horarios import motivo_bloqueo        # import local: horarios usa este modelo

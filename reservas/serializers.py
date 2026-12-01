@@ -52,6 +52,8 @@ def errores_del_modelo(error, especialista=None, servicio=None, inicio=None, dur
 # y un + al inicio. Una letra («9123a5678») es un error de tipeo y se avisa, en vez de borrarla en silencio.
 _TELEFONO_PERMITIDO = re.compile(r"^\s*\+?[\d\s().-]*$")
 MENSAJE_TELEFONO_CON_LETRAS = "El teléfono solo puede tener números (además de espacios, guiones y un + al inicio)."
+MENSAJE_TELEFONO_FORMATO = ("Ingrese un número chileno de 9 dígitos (por ejemplo, 9 1234 5678 o +56 9 1234 5678) "
+                            "o uno extranjero con + y el código de su país.")
 
 
 def telefono_tiene_caracteres_invalidos(valor):
@@ -86,6 +88,16 @@ def telefono_para_guardar(limpio):
     """Un número chileno se guarda siempre igual (+56 y sus 9 dígitos), lo escriba como lo escriba la recepcionista."""
     nacional = _nacional_chileno(limpio)
     return f"+56{nacional}" if nacional else limpio
+
+
+def error_de_nombre(valor):
+    """Un nombre de persona: letras (con tilde o ñ), espacios, guion, apóstrofo o punto.
+    Rechaza números, símbolos, emojis o código, que son errores de digitación. Devuelve el mensaje o None."""
+    if any(c.isdigit() for c in valor):
+        return "El nombre no puede tener números."
+    if not any(c.isalpha() for c in valor) or not all(c.isalpha() or c in " '’-." for c in valor):
+        return "El nombre solo puede tener letras, espacios, guion, apóstrofo o punto."
+    return None
 
 
 def formas_del_telefono(limpio):
@@ -131,6 +143,9 @@ class ClienteSerializer(serializers.ModelSerializer):
         valor = valor.strip()
         if not valor:
             raise serializers.ValidationError("Ingrese el nombre.")
+        error = error_de_nombre(valor)
+        if error:
+            raise serializers.ValidationError(error)
         return valor
 
     def validate(self, attrs):
@@ -147,10 +162,14 @@ class ClienteSerializer(serializers.ModelSerializer):
         if len(limpio) > 15:
             raise serializers.ValidationError("El teléfono no puede tener más de 15 caracteres.")
         if not telefono_con_formato_valido(limpio):
-            raise serializers.ValidationError(
-                "Ingrese un número chileno de 9 dígitos (por ejemplo, 9 1234 5678 o +56 9 1234 5678) "
-                "o uno extranjero con + y el código de su país.")
-        repetido = Cliente.objects.filter(telefono__in=formas_del_telefono(limpio))
+            raise serializers.ValidationError(MENSAJE_TELEFONO_FORMATO)
+        formas = formas_del_telefono(limpio)
+        # Al corregir solo el nombre, el teléfono llega igual al que ya tiene la clienta: se deja tal cual,
+        # sin revisar repetidos. Así se puede guardar aunque existan clientas antiguas registradas
+        # con el mismo número escrito de otra forma (antes del arreglo del 01/12).
+        if self.instance is not None and self.instance.telefono in formas:
+            return self.instance.telefono
+        repetido = Cliente.objects.filter(telefono__in=formas)
         if self.instance:
             repetido = repetido.exclude(pk=self.instance.pk)
         if repetido.exists():

@@ -1,14 +1,22 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Clock, Coffee, TriangleAlert, UserX } from "lucide-react";
+import { Clock, Coffee, Plus, TriangleAlert, UserX } from "lucide-react";
 import { cambiarEstado, marcarFalta, obtenerAgenda, quitarFalta } from "../../../api/reservas.api";
 import { useAuth } from "../../../auth/AuthContext";
 import { useTitulo } from "../../../hooks/useTitulo";
 import { Sidebar } from "../../../components/Sidebar";
+import { useSucursales } from "../../../hooks/useSucursal";
 import { BotonWhatsApp } from "../comun/BotonWhatsApp";
 import { MENSAJES } from "../comun/whatsapp";
 import { ESTADOS, estadoDe } from "../comun/estados";
+import {
+  BOTON_DESTACADO, BOTON_PELIGRO, BOTON_SECUNDARIO, CAMPO, CAMPO_TEXTO, ETIQUETA, MENSAJE_ERROR, SECCION,
+  SUBTITULO_PAGINA, TITULO_PAGINA,
+} from "../comun/estilos";
+import { ModalAgendar } from "./ModalAgendar";
+import { ModalReservas } from "../comun/ModalReservas";
+import { PanelDetalleReserva } from "../reserva/DetalleReserva";
 
 // Cuántas especialistas se ven a la vez. Desde la 5.ª aparece la barra para deslizar hacia el lado,
 // así las columnas no se achican hasta cortar los nombres cuando el local tiene muchas especialistas.
@@ -30,6 +38,13 @@ const ESTILO_ASISTENCIA = {
   SE_RETIRO: "bg-gray-200 text-gray-700",
   SIN_ENTRADA: "bg-slate-100 text-slate-600",
 };
+
+// ¿El bloque ya pasó? Se puede agendar desde el bloque de 30 minutos en curso (la API revisa lo mismo).
+function yaPaso(inicioBloque) {
+  const ahora = new Date();
+  ahora.setMinutes(ahora.getMinutes() < 30 ? 0 : 30, 0, 0);
+  return new Date(inicioBloque) < ahora;
+}
 
 // Primer mensaje de error de la API (detail, inicio, motivo…)
 function mensajeDeError(err) {
@@ -62,6 +77,10 @@ export default function Agenda() {
   // Falta de una especialista: ventana para confirmarla (con motivo opcional)
   const [falta, setFalta] = useState(null); // { esp, reservas }
   const [motivoFalta, setMotivoFalta] = useState("");
+  // Ventana «Agendar» sobre la agenda: { especialista, nombreEspecialista, inicio }
+  const [agendar, setAgendar] = useState(null);
+  // Ventana con el detalle de una reserva (id), también sobre la agenda
+  const [detalle, setDetalle] = useState(null);
 
   const cargarDatos = async (fecha, idLocal) => {
     localActual.current = idLocal;
@@ -80,17 +99,27 @@ export default function Agenda() {
     setCargando(false);
   };
 
+  // Locales del selector del encabezado (la misma lista y el mismo orden que muestra el selector)
+  const sucursales = useSucursales();
+  const primerLocal = sucursales[0]?.id ?? "";
+
   useEffect(() => {
     // La administradora usa el local del selector del encabezado. Si todavía no ha elegido uno,
-    // se usa la primera sucursal (id 1), que es la que el selector muestra por defecto.
-    const idLocal = usuario?.rol === "ADMIN" ? (localStorage.getItem("sucursal") || "1") : "";
+    // se usa el primero de la lista, que es el que el selector muestra (antes se usaba el id 1 y la
+    // agenda podía mostrar un local distinto al del selector).
+    let idLocal = "";
+    if (usuario?.rol === "ADMIN") {
+      try { idLocal = localStorage.getItem("sucursal") || ""; } catch { idLocal = ""; }
+      idLocal = idLocal || String(primerLocal);
+      if (!idLocal) return;                       // espera la lista de locales
+    }
     cargarDatos(fechaUrl, idLocal);
 
     const alCambiarLocal = (evento) => cargarDatos(fechaUrl, evento.detail.id);
     window.addEventListener("gestantonia:sucursal-cambiada", alCambiarLocal);
 
     return () => window.removeEventListener("gestantonia:sucursal-cambiada", alCambiarLocal);
-  }, [fechaUrl, usuario]);
+  }, [fechaUrl, usuario, primerLocal]);
 
   // El menú se cierra al hacer clic en otro lado, al hacer scroll o con Escape
   useEffect(() => {
@@ -177,8 +206,17 @@ export default function Agenda() {
     }
   };
 
-  if (cargando && !agenda) return <Sidebar><div className="p-6 text-gray-500">Cargando agenda...</div></Sidebar>;
-  if (error) return <Sidebar><div className="p-6 text-red-700 bg-red-50 rounded-xl m-6">{error}</div></Sidebar>;
+  // Al guardar en la ventana «Agendar»: se cierra y la agenda se recarga (o va al día de la reserva)
+  const alCrearReserva = async (reserva) => {
+    toast.success(`Reserva agendada: ${reserva.cliente_nombre ?? "clienta"}`);
+    setAgendar(null);
+    const fecha = reserva.inicio.slice(0, 10);
+    if (fecha !== fechaUrl) setSearchParams({ fecha });
+    else await cargarDatos(fechaUrl, localActual.current);
+  };
+
+  if (cargando && !agenda) return <Sidebar><p className="text-base font-medium text-[#9c2d7b]">Cargando agenda…</p></Sidebar>;
+  if (error) return <Sidebar><div className={MENSAJE_ERROR} role="alert">{error}</div></Sidebar>;
   if (!agenda) return null;
 
   // Columnas a mostrar (todas o la especialista elegida). Las celdas vienen en el mismo orden.
@@ -194,31 +232,42 @@ export default function Agenda() {
 
   return (
     <Sidebar>
-      <div className="p-6 max-w-7xl mx-auto text-[#1f1218]">
+      <div className="mx-auto max-w-7xl text-[#1f1218]">
 
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
-          <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Agenda del día</h2>
-          <h1 className="text-3xl font-bold text-[#b5368f] mb-6">{agenda.local.nombre}</h1>
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className={TITULO_PAGINA}>Agenda del día</h1>
+            <p className={SUBTITULO_PAGINA}>{agenda.local.nombre}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAgendar({ especialista: filtro, nombreEspecialista: "", inicio: "" })}
+            className={BOTON_DESTACADO}
+          >
+            <Plus size={20} aria-hidden="true" /> Nueva reserva
+          </button>
+        </div>
 
+        <section className={`${SECCION} mb-6`}>
           <div className="flex flex-wrap items-end gap-4">
             <div className="w-full max-w-xs">
-              <label htmlFor="fecha-agenda" className="block text-sm font-medium text-gray-700 mb-1">Fecha</label>
+              <label htmlFor="fecha-agenda" className={ETIQUETA}>Fecha</label>
               <input
                 id="fecha-agenda"
                 type="date"
                 value={fechaUrl}
                 onChange={manejarCambioFecha}
-                className="w-full min-h-[44px] rounded-lg border-gray-300 border px-3 focus:border-[#b5368f] focus:ring-[#b5368f]"
+                className={CAMPO}
               />
             </div>
             {agenda.especialistas.length > 1 && (
               <div className="w-full max-w-xs">
-                <label htmlFor="filtro-especialista" className="block text-sm font-medium text-gray-700 mb-1">Especialista</label>
+                <label htmlFor="filtro-especialista" className={ETIQUETA}>Especialista</label>
                 <select
                   id="filtro-especialista"
                   value={filtro}
                   onChange={(e) => setFiltro(e.target.value)}
-                  className="w-full min-h-[44px] rounded-lg border-gray-300 border bg-white px-3 focus:border-[#b5368f] focus:ring-[#b5368f]"
+                  className={CAMPO}
                 >
                   <option value="">Todas ({agenda.especialistas.length})</option>
                   {agenda.especialistas.map((esp) => (
@@ -231,39 +280,36 @@ export default function Agenda() {
 
           {/* Leyenda de colores */}
           <div className="mt-5 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-gray-500">Estados:</span>
+            <span className="font-semibold text-[#9c2d7b]">Estados:</span>
             {ESTADOS.map((e) => (
               <span key={e.valor} className={`rounded-full px-2 py-1 font-semibold ${e.chip}`}>{e.nombre}</span>
             ))}
             <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-1 font-semibold text-amber-800">Desayuno</span>
             <span className="rounded-full border border-gray-300 bg-gray-100 px-2 py-1 font-semibold text-gray-500">Fuera de horario</span>
             <span className="rounded-full border border-rose-400 bg-rose-50 px-2 py-1 font-semibold text-rose-800">Ausente</span>
-            <span className="text-gray-500">· Clic derecho sobre una reserva para cambiar su estado.</span>
+            <span className="text-[#9c2d7b]">· Clic derecho sobre una reserva para cambiar su estado.</span>
           </div>
-        </div>
+        </section>
 
         {agenda.especialistas.length === 0 ? (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
-            <p className="text-gray-500 mb-4">Este local todavía no tiene especialistas activas.</p>
-            <Link to={`/agenda/clientes`} className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#b5368f] px-6 text-white hover:bg-[#9c2d7b]">
-              Nueva reserva
-            </Link>
+          <div className="rounded-2xl border border-[#e6b8d4] bg-white p-8 text-center shadow-sm shadow-[#b5368f]/10">
+            <p className="text-base text-[#9c2d7b]">Este local todavía no tiene especialistas activas.</p>
           </div>
         ) : (
           <>
           {cantidad > VISIBLES && (
-            <p className="mb-2 text-sm text-gray-500">
+            <p className="mb-2 text-sm text-[#9c2d7b]">
               {cantidad} especialistas · desliza la tabla hacia el lado para ver a todas →
             </p>
           )}
           {/* La tabla se desliza hacia el lado y hacia abajo; la columna Hora y los nombres quedan fijos */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-auto max-h-[75vh]">
+          <div className="max-h-[75vh] overflow-auto rounded-2xl border border-[#e6b8d4] bg-white shadow-lg shadow-[#b5368f]/15">
             <table className="table-fixed text-center border-separate border-spacing-0" style={estiloTabla}>
               <thead>
                 <tr>
                   <th
                     style={{ width: ANCHO_HORA }}
-                    className="sticky left-0 top-0 z-30 bg-[#faf9f7] py-3 px-2 border-r border-b border-gray-200 font-semibold text-gray-600"
+                    className="sticky left-0 top-0 z-30 bg-[#fbeef6] py-3 px-2 border-r border-b border-[#f0cfe3] font-semibold text-[#9c2d7b]"
                   >
                     Hora
                   </th>
@@ -271,11 +317,11 @@ export default function Agenda() {
                     <th
                       key={esp.id}
                       title={esp.nombre}
-                      className="sticky top-0 z-20 bg-[#faf9f7] py-3 px-3 font-semibold text-gray-600 border-r border-b border-gray-200 last:border-r-0 truncate"
+                      className="sticky top-0 z-20 bg-[#fbeef6] py-3 px-3 font-semibold text-[#1f1218] border-r border-b border-[#f0cfe3] last:border-r-0 truncate"
                     >
                       {esp.nombre} {!esp.activa && <span className="text-xs text-red-500 font-normal">(inactiva)</span>}
                       {esp.horario && (
-                        <span className="mt-1 flex items-center justify-center gap-1 text-xs font-normal text-gray-500" title={esp.horario}>
+                        <span className="mt-1 flex items-center justify-center gap-1 text-xs font-normal text-[#9c2d7b]" title={esp.horario}>
                           <Clock size={12} aria-hidden="true" /> <span className="truncate">{esp.horario}</span>
                         </span>
                       )}
@@ -315,7 +361,7 @@ export default function Agenda() {
               <tbody>
                 {agenda.bloques.map((bloque, indexFila) => (
                   <tr key={indexFila}>
-                    <td className="sticky left-0 z-10 bg-white py-4 px-2 border-r border-b border-gray-200 font-medium text-gray-500 align-top">
+                    <td className="sticky left-0 z-10 bg-white py-4 px-2 border-r border-b border-[#f0cfe3] font-semibold text-[#9c2d7b] align-top">
                       {bloque.hora}
                     </td>
 
@@ -323,7 +369,7 @@ export default function Agenda() {
                       if (celda.estado === "BLOQUEADO") {
                         const tipo = celda.bloqueo.tipo;
                         return (
-                          <td key={indexCelda} className="border-r border-b border-gray-200 last:border-r-0 p-2 align-top">
+                          <td key={indexCelda} className="border-r border-b border-[#f0cfe3] last:border-r-0 p-2 align-top">
                             <div className={`h-full border-l-4 p-3 rounded text-left ${ESTILO_BLOQUEO[tipo] ?? ESTILO_BLOQUEO.FUERA_HORARIO}`}>
                               <p className="flex items-center gap-1 text-sm font-semibold">
                                 {(tipo === "DESAYUNO" || tipo === "EN_COLACION") && <Coffee size={14} aria-hidden="true" />}
@@ -337,22 +383,33 @@ export default function Agenda() {
                       }
                       if (celda.estado !== "OCUPADO") {
                         return (
-                          <td key={indexCelda} className="border-r border-b border-gray-200 last:border-r-0 p-2 align-top">
-                            <div className="h-full bg-green-50 border-l-4 border-green-600 p-3 rounded text-left flex flex-col justify-between">
-                              <p className="font-bold text-green-700 text-sm mb-2">Libre</p>
-                              <Link
-                                to={`/agenda/clientes?especialista=${celda.especialista}&inicio=${bloque.inicio.slice(0,16)}`}
-                                className="inline-flex min-h-[32px] items-center justify-center rounded border border-green-600 text-green-700 text-xs font-medium hover:bg-green-100 transition-colors"
-                              >
-                                Agendar
-                              </Link>
-                            </div>
+                          <td key={indexCelda} className="border-r border-b border-[#f0cfe3] last:border-r-0 p-2 align-top">
+                            {yaPaso(bloque.inicio) ? (
+                              <div className="h-full rounded border-l-4 border-gray-200 bg-gray-50 p-3 text-left">
+                                <p className="text-sm font-semibold text-gray-400">Hora pasada</p>
+                              </div>
+                            ) : (
+                              <div className="h-full bg-[#fdf6fa] border-l-4 border-[#e6b8d4] p-3 rounded text-left flex flex-col justify-between">
+                                <p className="font-bold text-[#9c2d7b] text-sm mb-2">Libre</p>
+                                <button
+                                  type="button"
+                                  onClick={() => setAgendar({
+                                    especialista: celda.especialista,
+                                    nombreEspecialista: agenda.especialistas.find((e) => e.id === celda.especialista)?.nombre ?? "",
+                                    inicio: bloque.inicio.slice(0, 16),
+                                  })}
+                                  className="inline-flex min-h-[32px] cursor-pointer items-center justify-center rounded-lg bg-[#b5368f] text-xs font-semibold text-white shadow-sm shadow-[#b5368f]/30 transition hover:bg-[#9c2d7b]"
+                                >
+                                  Agendar
+                                </button>
+                              </div>
+                            )}
                           </td>
                         );
                       }
                       const est = estadoDe(celda.reserva.estado);
                       return (
-                        <td key={indexCelda} className="border-r border-b border-gray-200 last:border-r-0 p-2 align-top">
+                        <td key={indexCelda} className="border-r border-b border-[#f0cfe3] last:border-r-0 p-2 align-top">
                           <div
                             onContextMenu={(e) => abrirMenu(e, celda.reserva)}
                             title="Clic derecho para cambiar el estado"
@@ -361,12 +418,16 @@ export default function Agenda() {
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <p className={`font-bold text-sm mb-1 ${est.texto}`}>{est.nombre}</p>
-                                <Link to={`/agenda/reservas/${celda.reserva.id}`} className="text-xs text-gray-700 hover:text-[#b5368f] hover:underline block">
+                                <button
+                                  type="button"
+                                  onClick={() => setDetalle(celda.reserva.id)}
+                                  className="block cursor-pointer text-left text-xs text-gray-700 hover:text-[#b5368f] hover:underline"
+                                >
                                   {celda.reserva.cliente_observacion && (
                                     <TriangleAlert size={14} className="mr-1 inline text-amber-600" aria-label="Tiene observación" />
                                   )}
                                   {celda.reserva.cliente_nombre} · {celda.reserva.servicio_nombre}
-                                </Link>
+                                </button>
                                 {celda.reserva.cliente_observacion && (
                                   <p className="mt-1 line-clamp-2 text-xs text-amber-800" title={celda.reserva.cliente_observacion}>
                                     {celda.reserva.cliente_observacion}
@@ -417,10 +478,10 @@ export default function Agenda() {
                         texto={MENSAJES.ausencia.etiqueta}
                         mensaje={MENSAJES.ausencia.texto(r)}
                       />
-                      <Link to={`/agenda/reservas/${r.id}`}
-                        className="inline-flex min-h-[36px] items-center rounded-lg border border-rose-400 bg-white px-3 text-sm font-medium text-rose-800 hover:bg-rose-100">
+                      <button type="button" onClick={() => setDetalle(r.id)}
+                        className="inline-flex min-h-[36px] cursor-pointer items-center rounded-lg border border-rose-400 bg-white px-3 text-sm font-medium text-rose-800 hover:bg-rose-100">
                         Reprogramar o suspender
-                      </Link>
+                      </button>
                     </span>
                   </li>
                 );
@@ -431,19 +492,19 @@ export default function Agenda() {
 
         {/* Reservas del día que no ocupan horario: su espacio quedó libre, pero se pueden revisar */}
         {agenda.sin_horario?.length > 0 && (
-          <div className="mt-6 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h2 className="text-lg font-semibold mb-1">Reservas que liberaron su horario</h2>
-            <p className="text-sm text-gray-500 mb-4">Suspendidas, de clientas que no llegaron o en lista de espera.</p>
-            <ul className="divide-y divide-gray-100">
+          <div className="mt-6 rounded-2xl border border-[#e6b8d4] bg-white p-6 shadow-sm shadow-[#b5368f]/10">
+            <h2 className="mb-1 text-lg font-bold text-[#1f1218]">Reservas que liberaron su horario</h2>
+            <p className="mb-4 text-sm text-[#9c2d7b]">Suspendidas, de clientas que no llegaron o en lista de espera.</p>
+            <ul className="divide-y divide-[#f0cfe3]">
               {agenda.sin_horario.map((r) => {
                 const est = estadoDe(r.estado);
                 return (
                   <li key={r.id} className="flex flex-wrap items-center gap-3 py-2">
                     <span className="w-14 font-medium text-gray-600">{r.inicio.slice(11, 16)}</span>
                     <span className={`rounded-full px-2 py-1 text-xs font-semibold ${est.chip}`}>{est.nombre}</span>
-                    <Link to={`/agenda/reservas/${r.id}`} className="text-[#b5368f] hover:underline">
+                    <button type="button" onClick={() => setDetalle(r.id)} className="cursor-pointer text-[#b5368f] hover:underline">
                       {r.cliente_nombre}
-                    </Link>
+                    </button>
                     <span className="text-sm text-gray-600">{r.servicio_nombre} · {r.especialista_nombre}</span>
                   </li>
                 );
@@ -459,9 +520,9 @@ export default function Agenda() {
           role="menu"
           style={{ top: menu.y, left: menu.x }}
           onClick={(e) => e.stopPropagation()}
-          className="fixed z-50 w-[220px] rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
+          className="fixed z-50 w-[220px] rounded-2xl border border-[#e6b8d4] bg-white py-1 shadow-xl shadow-[#b5368f]/20"
         >
-          <p className="truncate px-3 py-2 text-xs font-semibold text-gray-500">{menu.reserva.cliente_nombre}</p>
+          <p className="truncate px-3 py-2 text-xs font-semibold text-[#9c2d7b]">{menu.reserva.cliente_nombre}</p>
           {ESTADOS.map((e) => (
             <button
               key={e.valor}
@@ -469,34 +530,35 @@ export default function Agenda() {
               role="menuitem"
               disabled={guardando}
               onClick={() => elegirEstado(e.valor)}
-              className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50 ${e.valor === menu.reserva.estado ? "font-bold" : ""}`}
+              className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[#fbeef6] ${e.valor === menu.reserva.estado ? "font-bold" : ""}`}
             >
               <span className={`h-3 w-3 rounded-full border-2 ${e.bloque}`} aria-hidden="true" />
               {e.nombre}
               {e.valor === menu.reserva.estado && <span className="ml-auto text-xs text-gray-400">actual</span>}
             </button>
           ))}
-          <Link
-            to={`/agenda/reservas/${menu.reserva.id}`}
-            className="block border-t border-gray-100 px-3 py-2 text-sm text-[#b5368f] hover:bg-gray-50"
+          <button
+            type="button"
+            onClick={() => { setDetalle(menu.reserva.id); setMenu(null); }}
+            className="block w-full cursor-pointer border-t border-[#f0cfe3] px-3 py-2 text-left text-sm font-semibold text-[#b5368f] hover:bg-[#fbeef6]"
           >
             Ver detalle e histórico
-          </Link>
+          </button>
         </div>
       )}
 
       {/* Confirmar la falta de una especialista */}
       {falta && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
-          <form onSubmit={guardarFalta} className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <h2 className="mb-1 text-xl font-bold">Marcar falta</h2>
+          <form onSubmit={guardarFalta} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <h2 className="mb-1 text-2xl font-bold">Marcar falta</h2>
             <p className="mb-3 text-gray-600">
               {falta.esp.nombre} no viene el {fechaUrl.split("-").reverse().join("/")}. Su día completo quedará bloqueado.
               {falta.reservas > 0 && (
                 <> Tiene <b>{falta.reservas} {falta.reservas === 1 ? "reserva" : "reservas"}</b>: seguirán en la agenda para avisar a cada clienta.</>
               )}
             </p>
-            <label htmlFor="motivo-falta" className="mb-1 block font-semibold">Motivo (opcional)</label>
+            <label htmlFor="motivo-falta" className={ETIQUETA}>Motivo (opcional)</label>
             <input
               id="motivo-falta"
               maxLength={200}
@@ -504,15 +566,13 @@ export default function Agenda() {
               value={motivoFalta}
               onChange={(e) => setMotivoFalta(e.target.value)}
               placeholder="Ej.: licencia médica"
-              className="mb-4 min-h-[44px] w-full rounded-lg border border-gray-300 px-3 focus:border-[#b5368f] focus:outline-none"
+              className={`${CAMPO} mb-4`}
             />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setFalta(null)}
-                className="min-h-[44px] cursor-pointer rounded-lg border border-gray-300 px-4 hover:bg-gray-50">
+              <button type="button" onClick={() => setFalta(null)} className={BOTON_SECUNDARIO}>
                 Cancelar
               </button>
-              <button type="submit" disabled={guardando}
-                className="min-h-[44px] cursor-pointer rounded-lg bg-rose-700 px-4 font-semibold text-white hover:bg-rose-800 disabled:opacity-60">
+              <button type="submit" disabled={guardando} className={BOTON_PELIGRO}>
                 {guardando ? "Guardando…" : "Marcar falta"}
               </button>
             </div>
@@ -532,13 +592,13 @@ export default function Agenda() {
               }
               aplicarEstado(suspender, "CANCELADA", motivo.trim());
             }}
-            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
           >
-            <h2 className="mb-1 text-xl font-bold">Suspender reserva</h2>
+            <h2 className="mb-1 text-2xl font-bold">Suspender reserva</h2>
             <p className="mb-3 text-gray-600">
               {suspender.cliente_nombre} · {suspender.servicio_nombre} · {suspender.inicio.slice(11, 16)}. El horario quedará libre.
             </p>
-            <label htmlFor="motivo-suspension" className="mb-1 block font-semibold">Motivo (obligatorio)</label>
+            <label htmlFor="motivo-suspension" className={ETIQUETA}>Motivo (obligatorio)</label>
             <textarea
               id="motivo-suspension"
               rows={3}
@@ -547,18 +607,42 @@ export default function Agenda() {
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
               placeholder="Ej.: la clienta avisó que no puede asistir"
-              className="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-[#b5368f] focus:outline-none"
+              className={`${CAMPO_TEXTO} mb-4`}
             />
             <div className="flex flex-wrap gap-3">
-              <button type="submit" disabled={guardando} className="min-h-[44px] rounded-lg bg-red-700 px-5 font-semibold text-white hover:bg-red-800 disabled:opacity-60">
+              <button type="submit" disabled={guardando} className={BOTON_PELIGRO}>
                 {guardando ? "Suspendiendo…" : "Suspender"}
               </button>
-              <button type="button" onClick={() => setSuspender(null)} className="min-h-[44px] rounded-lg border border-[#b5368f] px-4 text-[#b5368f] hover:bg-[#f7e3f1]">
+              <button type="button" onClick={() => setSuspender(null)} className={BOTON_SECUNDARIO}>
                 Volver
               </button>
             </div>
           </form>
         </div>
+      )}
+
+      {/* Detalle de la reserva sobre la agenda; si cambia (estado, horario, suspensión), la agenda se recarga */}
+      {detalle && (
+        <ModalReservas titulo="Detalle de reserva" ancho="max-w-3xl" onCerrar={() => setDetalle(null)}>
+          <PanelDetalleReserva
+            key={detalle}
+            id={detalle}
+            embebido
+            onCambio={() => cargarDatos(fechaUrl, localActual.current)}
+            onAbrirReserva={setDetalle}
+          />
+        </ModalReservas>
+      )}
+
+      {/* Ventana «Agendar»: buscar o registrar a la clienta y completar la reserva sin salir de la agenda */}
+      {agendar && (
+        <ModalAgendar
+          especialista={agendar.especialista}
+          nombreEspecialista={agendar.nombreEspecialista}
+          inicio={agendar.inicio}
+          onCerrar={() => setAgendar(null)}
+          onCreada={alCrearReserva}
+        />
       )}
     </Sidebar>
   );

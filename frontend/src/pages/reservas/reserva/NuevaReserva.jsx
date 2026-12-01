@@ -5,6 +5,11 @@ import { Sidebar } from "../../../components/Sidebar";
 import { useTitulo } from "../../../hooks/useTitulo";
 import { useAuth } from "../../../auth/AuthContext";
 import { AvisoObservacion } from "../comun/AvisoObservacion";
+import { CampoFechaHora } from "../comun/CamposHora";
+import {
+  BOTON_PRIMARIO, BOTON_SECUNDARIO, CAMPO, CAMPO_FIJO, ETIQUETA, MENSAJE_ERROR, SECCION, SUBTITULO_PAGINA,
+  TARJETA, TEXTO_ERROR, TITULO_PAGINA,
+} from "../comun/estilos";
 import {
   crearReserva,
   listarEspecialistas,
@@ -49,27 +54,23 @@ function leerLocalGuardado() {
   }
 }
 
-export function NuevaReserva() {
-  useTitulo("Nueva reserva");
+// Formulario de la nueva reserva. Se usa en la ventana «Agendar» de la agenda y en /agenda/nueva.
+// onCreada(reserva) se llama al guardar; onCambiarCliente vuelve a buscar otra clienta.
+export function FormNuevaReserva({ clienteId, especialistaInicial = "", inicioInicial = "", onCreada, onCambiarCliente }) {
   const { usuario } = useAuth();
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
   const esAdmin = usuario?.rol === "ADMIN";
-
-  // Datos que vienen en la URL (como request.GET)
-  const clienteId = params.get("cliente");
 
   const [cliente, setCliente] = useState(null);
   const [especialistas, setEspecialistas] = useState([]);
   const [servicios, setServicios] = useState([]);
   const [localAdmin, setLocalAdmin] = useState(leerLocalGuardado);
 
-  const [especialista, setEspecialista] = useState(params.get("especialista") ?? "");
+  const [especialista, setEspecialista] = useState(especialistaInicial ?? "");
   const [servicio, setServicio] = useState("");
   // Servicios adicionales, seguidos y con la misma especialista (ej.: Manicura + Esmaltado)
   const [adicionales, setAdicionales] = useState([]); // ids en texto, en el orden en que se agregan
   const [porAgregar, setPorAgregar] = useState("");
-  const [inicio, setInicio] = useState(params.get("inicio") ?? "");
+  const [inicio, setInicio] = useState(inicioInicial ?? "");
 
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
@@ -153,6 +154,10 @@ export function NuevaReserva() {
 
   const enviar = async (e) => {
     e.preventDefault();
+    if (!inicio || inicio.length < 16) {
+      setErrores({ inicio: ["Elige la fecha y la hora de inicio."] });
+      return;
+    }
     setGuardando(true);
     setErrores({});
     setGenerales([]);
@@ -165,8 +170,7 @@ export function NuevaReserva() {
         servicios_adicionales: adicionales.map(Number),
         inicio,
       });
-      // Al guardar, volvemos a la agenda en la fecha de la reserva
-      navigate(`/agenda?fecha=${data.inicio.slice(0, 10)}`);
+      onCreada(data);
     } catch (error) {
       const data = error.response?.data;
       if (data && typeof data === "object") {
@@ -183,31 +187,22 @@ export function NuevaReserva() {
 
   const errorDe = (campo) =>
     aLista(errores[campo]).map((m) => (
-      <div key={m} className="mt-1 text-sm text-red-700">
+      <div key={m} className={TEXTO_ERROR}>
         {m}
       </div>
     ));
 
   return (
-    <Sidebar>
-      <div className="max-w-2xl rounded-xl border border-gray-200 bg-white p-6">
-        <p className="mb-1 text-gray-600">
-          <Link to="/agenda" className="text-[#b5368f] hover:underline">Agenda</Link> › Nueva reserva
-        </p>
-        <h1 className="mb-1 text-4xl font-bold text-[#1f1218]">
-          Nueva reserva
-        </h1>
-        {usuario?.local && <p className="mb-4 text-lg text-gray-600">{usuario.local.nombre}</p>}
-
+      <div className="text-[#1f1218]">
         {errorCarga && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700" role="alert">
+          <div className={`mb-4 ${MENSAJE_ERROR}`} role="alert">
             {errorCarga}
           </div>
         )}
 
         <form onSubmit={enviar} noValidate>
           {generales.length > 0 && (
-            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700" role="alert">
+            <div className={`mb-4 ${MENSAJE_ERROR}`} role="alert">
               {generales.map((m) => (
                 <div key={m}>{m}</div>
               ))}
@@ -216,14 +211,14 @@ export function NuevaReserva() {
 
           {/* Cliente */}
           <div className="mb-4">
-            <label className="mb-1 block font-semibold text-[#1f1218]">Cliente</label>
+            <label className={ETIQUETA}>Cliente</label>
             {clienteId ? (
-              <div className="flex min-h-11 items-center rounded-lg border border-gray-300 bg-gray-50 px-3 text-lg">
+              <div className={CAMPO_FIJO}>
                 {cliente ? `${cliente.nombre} (${cliente.telefono})` : "Cargando cliente..."}
               </div>
             ) : (
               <div>
-                <Link className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-[#b5368f] bg-white px-4 text-[#b5368f] transition hover:bg-[#f7e3f1]" to="/agenda/clientes">
+                <Link className={BOTON_SECUNDARIO} to="/agenda/clientes">
                   Buscar cliente
                 </Link>
               </div>
@@ -238,12 +233,12 @@ export function NuevaReserva() {
 
           {/* Especialista */}
           <div className="mb-4">
-            <label htmlFor="especialista" className="mb-1 block font-semibold text-[#1f1218]">
+            <label htmlFor="especialista" className={ETIQUETA}>
               Especialista
             </label>
             <select
               id="especialista"
-              className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-lg focus:border-[#b5368f] focus:outline-none"
+              className={CAMPO}
               value={especialista}
               onChange={(e) => elegirEspecialista(e.target.value)}
               disabled={cargando}
@@ -267,12 +262,12 @@ export function NuevaReserva() {
 
           {/* Servicio */}
           <div className="mb-4">
-            <label htmlFor="servicio" className="mb-1 block font-semibold text-[#1f1218]">
+            <label htmlFor="servicio" className={ETIQUETA}>
               Servicio
             </label>
             <select
               id="servicio"
-              className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-lg focus:border-[#b5368f] focus:outline-none"
+              className={CAMPO}
               value={servicio}
               onChange={(e) => elegirServicio(e.target.value)}
               disabled={cargando}
@@ -294,13 +289,13 @@ export function NuevaReserva() {
 
           {/* Servicios adicionales: se hacen seguidos, con la misma especialista */}
           {servicio && (
-            <div className="mb-4 rounded-lg border border-gray-200 p-4">
-              <p className="mb-1 font-semibold text-[#1f1218]">Servicios adicionales (opcional)</p>
-              <p className="mb-3 text-sm text-gray-500">
+            <div className="mb-4 rounded-2xl border border-[#e6b8d4] bg-[#fbeef6] p-4">
+              <p className="mb-1 text-base font-semibold text-[#9c2d7b]">Servicios adicionales (opcional)</p>
+              <p className="mb-3 text-sm text-[#9c2d7b]">
                 Se realizan seguidos, con la misma especialista. La reserva dura la suma de todos.
               </p>
               {adicionales.length > 0 && (
-                <ul className="mb-3 divide-y divide-gray-100">
+                <ul className="mb-3 divide-y divide-[#f0cfe3]">
                   {adicionales.map((id) => (
                     <li key={id} className="flex items-center justify-between gap-3 py-1">
                       <span>
@@ -324,7 +319,7 @@ export function NuevaReserva() {
                   value={porAgregar}
                   onChange={(e) => setPorAgregar(e.target.value)}
                   disabled={!paraAgregar.length}
-                  className="min-h-11 min-w-48 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-lg focus:border-[#b5368f] focus:outline-none disabled:bg-gray-100"
+                  className={`${CAMPO} min-w-48 flex-1 !w-auto`}
                 >
                   <option value="">{paraAgregar.length ? "Elige otro servicio" : "No hay más servicios para agregar"}</option>
                   {paraAgregar.map((s) => (
@@ -335,7 +330,7 @@ export function NuevaReserva() {
                   type="button"
                   onClick={agregarServicio}
                   disabled={!porAgregar}
-                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[#b5368f] px-4 font-semibold text-[#b5368f] transition hover:bg-[#f7e3f1] disabled:cursor-not-allowed disabled:opacity-50"
+                  className={`${BOTON_SECUNDARIO} h-12`}
                 >
                   <Plus size={18} aria-hidden="true" /> Agregar
                 </button>
@@ -350,22 +345,16 @@ export function NuevaReserva() {
 
           {/* Inicio */}
           <div className="mb-4">
-            <label htmlFor="inicio" className="mb-1 block font-semibold text-[#1f1218]">
+            <label htmlFor="inicio" className={ETIQUETA}>
               Fecha y hora de inicio
             </label>
-            <input
-              id="inicio"
-              type="datetime-local"
-              className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-lg focus:border-[#b5368f] focus:outline-none"
-              value={inicio}
-              onChange={(e) => setInicio(e.target.value)}
-            />
+            <CampoFechaHora id="inicio" valor={inicio} onCambiar={setInicio} className={CAMPO} />
             {errorDe("inicio")}
           </div>
 
           {/* Mensaje del error de local (cuenta sin local) */}
           {aLista(errores.local).length > 0 && (
-            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700" role="alert">
+            <div className={`mb-4 ${MENSAJE_ERROR}`} role="alert">
               {aLista(errores.local).map((m) => (
                 <div key={m}>{m}</div>
               ))}
@@ -383,7 +372,7 @@ export function NuevaReserva() {
                   <button
                     key={s}
                     type="button"
-                    className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-[#b5368f] bg-white px-4 text-[#b5368f] transition hover:bg-[#f7e3f1]"
+                    className={BOTON_SECUNDARIO}
                     onClick={() => setInicio(s.slice(0, 16))}
                   >
                     {horaDe(s)}
@@ -393,13 +382,47 @@ export function NuevaReserva() {
             </div>
           )}
 
-          <button type="submit" className="min-h-11 cursor-pointer rounded-lg bg-[#b5368f] px-6 text-lg font-semibold text-white transition hover:bg-[#9c2d7b] active:scale-95 disabled:cursor-wait disabled:opacity-60" disabled={guardando || cargando}>
-            {guardando ? "Guardando..." : "Confirmar reserva"}
-          </button>
-          <p className="mt-4">
-            <Link to="/agenda" className="text-[#b5368f] hover:underline">← Volver a la agenda</Link>
-          </p>
+          <div className="flex flex-wrap justify-end gap-3 border-t border-[#f0cfe3] pt-5">
+            {onCambiarCliente && (
+              <button type="button" onClick={onCambiarCliente} className={BOTON_SECUNDARIO}>
+                ← Cambiar clienta
+              </button>
+            )}
+            <button type="submit" className={BOTON_PRIMARIO} disabled={guardando || cargando}>
+              {guardando ? "Guardando…" : "Confirmar reserva"}
+            </button>
+          </div>
         </form>
+      </div>
+  );
+}
+
+// Página /agenda/nueva (desde la agenda se usa la ventana «Agendar»)
+export function NuevaReserva() {
+  useTitulo("Nueva reserva");
+  const { usuario } = useAuth();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const clienteId = params.get("cliente");
+  return (
+    <Sidebar>
+      <div className="mx-auto max-w-2xl">
+        <p className="mb-1 text-base text-gray-600">
+          <Link to="/agenda" className="text-[#b5368f] hover:underline">Agenda</Link> › Nueva reserva
+        </p>
+        <h1 className={TITULO_PAGINA}>Nueva reserva</h1>
+        <p className={`${SUBTITULO_PAGINA} mb-6`}>{usuario?.local?.nombre ?? "Agenda una hora para la clienta."}</p>
+        <section className={SECCION}>
+          <div className={TARJETA}>
+            <FormNuevaReserva
+              clienteId={clienteId}
+              especialistaInicial={params.get("especialista") ?? ""}
+              inicioInicial={params.get("inicio") ?? ""}
+              onCreada={(data) => navigate(`/agenda?fecha=${data.inicio.slice(0, 10)}`)}
+              onCambiarCliente={() => navigate("/agenda/clientes")}
+            />
+          </div>
+        </section>
       </div>
     </Sidebar>
   );

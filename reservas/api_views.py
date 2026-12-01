@@ -29,8 +29,8 @@ from .models import AusenciaEspecialista, Cliente, Reserva
 from .permissions import EsAdministrador, EsRecepcionista, EsTrabajador, LecturaRecepcionEscrituraAdmin, MismoLocal
 from .serializers import (AusenciaSerializer, CancelarSerializer, ClienteSerializer, EspecialistaSerializer, EstadoSerializer,
                           LocalSerializer, ObservacionSerializer, ReprogramarSerializer, ReservaSerializer, ServicioSerializer,
-                          MENSAJE_TELEFONO_CON_LETRAS, errores_del_modelo, formas_del_telefono,
-                          telefono_tiene_caracteres_invalidos)
+                          MENSAJE_TELEFONO_CON_LETRAS, MENSAJE_TELEFONO_FORMATO, errores_del_modelo,
+                          formas_del_telefono, telefono_con_formato_valido, telefono_tiene_caracteres_invalidos)
 from .views_clientes import normalizar_telefono
 
 _FECHA_HORA = serializers.DateTimeField()
@@ -303,6 +303,10 @@ class ClienteViewSet(viewsets.ModelViewSet):
         if not telefono:
             return Response({"telefono": "Indique el teléfono a buscar (?telefono=...)."},
                             status=status.HTTP_400_BAD_REQUEST)
+        # Un número que no puede existir (incompleto o con dígitos de más) no se busca: se avisa,
+        # en vez de ofrecer registrar una clienta con un teléfono que igual sería rechazado.
+        if len(telefono) > 15 or not telefono_con_formato_valido(telefono):
+            return Response({"telefono": [MENSAJE_TELEFONO_FORMATO]}, status=status.HTTP_400_BAD_REQUEST)
         # 987654321 encuentra a la clienta guardada como +56987654321 (y al revés).
         clientes = Cliente.objects.filter(telefono__in=formas_del_telefono(telefono))
         return Response(self.get_serializer(clientes, many=True).data)
