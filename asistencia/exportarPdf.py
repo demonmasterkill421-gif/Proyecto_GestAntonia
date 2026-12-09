@@ -1,4 +1,5 @@
 """Asistencia del período en PDF (A4), con lo mismo que el Excel: resumen por especialista y cada registro."""
+from html import escape
 from io import BytesIO
 
 from django.utils import timezone
@@ -80,14 +81,14 @@ def construir_pdf(registros, resumen, desde, hasta, local_nombre):
 
     e = [
         Paragraph("Reporte de asistencia", TITULO),
-        Paragraph(f"<b>{local_nombre}</b> · {periodo} · generado el {timezone.localtime():%d-%m-%Y %H:%M}", SUB),
+        Paragraph(f"<b>{escape(str(local_nombre), quote=False)}</b> · {periodo} · generado el {timezone.localtime():%d-%m-%Y %H:%M}", SUB),
         Paragraph("Resumen por especialista", H2),
     ]
     total_dias = sum(f["dias"] for f in resumen)
     total_horas = sum(f["horas"] for f in resumen)
     e.append(_tabla(
         ["Especialista", "Días trabajados", "Horas"],
-        [[Paragraph(f["trabajador_nombre"], CELDA), f["dias"], _num(f["horas"])] for f in resumen],
+        [[Paragraph(escape(str(f["trabajador_nombre"]), quote=False), CELDA), f["dias"], _num(f["horas"])] for f in resumen],
         [ancho * 0.6, ancho * 0.2, ancho * 0.2], derecha=(1, 2),
         total=["Total", total_dias, _num(round(total_horas, 2))] if resumen else None,
     ))
@@ -101,14 +102,14 @@ def construir_pdf(registros, resumen, desde, hasta, local_nombre):
             correccion = _nombre(r.corregido_por) + (f": {r.motivo_correccion}" if r.motivo_correccion else "")
         filas.append([
             f"{r.fecha:%d-%m-%Y}",
-            Paragraph(_nombre(r.trabajador), CELDA),
+            Paragraph(escape(_nombre(r.trabajador), quote=False), CELDA),
             _hora(r.hora_entrada),
             _hora(r.inicio_colacion) or "—",
             _hora(r.fin_colacion) or "—",
             _hora(r.hora_salida) or "Sin salida",
             _num(horas) if horas is not None else "",
             ESTADOS.get(r.estado, r.estado),
-            Paragraph(correccion, CELDA),
+            Paragraph(escape(correccion, quote=False), CELDA),
         ])
     e.append(_tabla(
         ["Fecha", "Especialista", "Entrada", "Ini. col.", "Fin col.", "Salida", "Horas", "Estado", "Corrección"],

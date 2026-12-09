@@ -1,5 +1,6 @@
 """Reporte en PDF (A4), con las mismas cifras de la pantalla y el Excel."""
 from datetime import date
+from html import escape
 from io import BytesIO
 
 from django.utils import timezone
@@ -29,6 +30,12 @@ NORMAL = ParagraphStyle("n", parent=_base["Normal"], fontSize=9, leading=12)
 NOTA = ParagraphStyle("nota", parent=NORMAL, textColor=GRIS, fontSize=8)
 CELDA = ParagraphStyle("c", parent=NORMAL, fontSize=8.5, leading=10.5)
 CELDA_DER = ParagraphStyle("cd", parent=CELDA, alignment=TA_RIGHT)
+
+
+def _txt(valor):
+    """Texto escrito por las usuarias (nombres de servicios, trabajadoras, locales) listo para un Paragraph:
+    se escapan <, > y & para que reportlab no los lea como etiquetas (H-02, ES3)."""
+    return escape(str(valor), quote=False)
 
 
 def clp(valor):
@@ -152,7 +159,7 @@ def construir_pdf_reporte(r):
 
     e.append(Paragraph("Reporte de gestión", TITULO))
     e.append(Paragraph(
-        f"<b>{r['sucursal']['name']}</b> · {texto_periodo} ({periodo['dias']} días) · generado el "
+        f"<b>{_txt(r['sucursal']['name'])}</b> · {texto_periodo} ({periodo['dias']} días) · generado el "
         f"{timezone.localtime():%d-%m-%Y %H:%M}. Solo ventas confirmadas.", SUB))
 
     # Indicadores con comparación
@@ -190,7 +197,7 @@ def construir_pdf_reporte(r):
     ]))
     e.append(_tabla(
         ["Servicio", "Tipo", "Cantidad", "% del total", "Ingresos"],
-        [[Paragraph(s["nombre"], CELDA), s["tipo"], s["cantidad"], f"{s['porcentaje']}%".replace(".", ","),
+        [[Paragraph(_txt(s["nombre"]), CELDA), s["tipo"], s["cantidad"], f"{s['porcentaje']}%".replace(".", ","),
           clp(s["ingresos"])] for s in servicios],
         [ancho * 0.34, ancho * 0.22, ancho * 0.12, ancho * 0.14, ancho * 0.18], derecha=(2, 3, 4),
         total=["Total", "", ind["servicios"], "", clp(sum(s["ingresos"] for s in servicios))] if servicios else None))
@@ -200,7 +207,7 @@ def construir_pdf_reporte(r):
     trab = r["trabajadores"]
     e.append(_tabla(
         ["Trabajadora", "Estado", "Días", "Horas", "Servicios", "Ventas", "Comisión"],
-        [[Paragraph(t["nombre"], CELDA), t["estado"], t["dias"], f"{t['horas']:.1f}".replace(".", ","),
+        [[Paragraph(_txt(t["nombre"]), CELDA), t["estado"], t["dias"], f"{t['horas']:.1f}".replace(".", ","),
           t["servicios"], clp(t["ventas"]), clp(t["comision"])] for t in trab],
         [ancho * 0.27, ancho * 0.13, ancho * 0.08, ancho * 0.1, ancho * 0.11, ancho * 0.15, ancho * 0.16],
         derecha=(2, 3, 4, 5, 6),
@@ -211,7 +218,7 @@ def construir_pdf_reporte(r):
     filas = []
     for t in trab:
         for d in t["detalleComision"]:
-            filas.append([Paragraph(t["nombre"], CELDA), Paragraph(d["servicio"], CELDA), d["cantidad"],
+            filas.append([Paragraph(_txt(t["nombre"]), CELDA), Paragraph(_txt(d["servicio"]), CELDA), d["cantidad"],
                           clp(d["ventas"]), d["porcentajeTexto"] + ("" if d["porServicio"] else " *"),
                           clp(d["comision"])])
     e.append(_tabla(["Trabajadora", "Servicio / producto", "Cant.", "Ventas", "%", "Comisión"], filas,
@@ -233,14 +240,14 @@ def construir_pdf_reporte(r):
         e.append(KeepTogether([
             Paragraph("Productos vendidos", H2),
             _tabla(["Producto", "Unidades", "Ingresos"],
-                   [[Paragraph(p["nombre"], CELDA), p["cantidad"], clp(p["ingresos"])] for p in r["productos"]],
+                   [[Paragraph(_txt(p["nombre"]), CELDA), p["cantidad"], clp(p["ingresos"])] for p in r["productos"]],
                    [ancho * 0.6, ancho * 0.18, ancho * 0.22], derecha=(1, 2)),
         ]))
 
     e.append(KeepTogether([
         Paragraph("Comparación entre locales (mismo período)", H2),
         _tabla(["Local", "N° ventas", "Ganancias", "Servicios", "Ticket promedio", "Participación"],
-               [[Paragraph(c["local"], CELDA), c["ventas"], clp(c["ganancias"]), c["servicios"],
+               [[Paragraph(_txt(c["local"]), CELDA), c["ventas"], clp(c["ganancias"]), c["servicios"],
                  clp(c["ticketPromedio"]), f"{c['participacion']}%".replace(".", ",")]
                 for c in r["comparativaLocales"]],
                [ancho * 0.3, ancho * 0.12, ancho * 0.16, ancho * 0.12, ancho * 0.16, ancho * 0.14],

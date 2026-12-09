@@ -25,14 +25,16 @@ function DetalleComision({ detalle }) {
         <tbody>
           {detalle.map((d) => (
             <tr key={`${d.servicio}-${d.porcentaje}`}>
-              <td>{d.servicio}</td>
-              <td className="num">{d.cantidad}</td>
-              <td className="num">{formatoCLP(d.ventas)}</td>
-              <td className="num">
-                {d.porcentajeTexto}
-                {!d.porServicio && <span className="base-flag" title="Ese servicio no tiene un % propio: se usó su comisión base">base</span>}
+              <td data-label="Servicio">{d.servicio}</td>
+              <td className="num" data-label="Cantidad">{d.cantidad}</td>
+              <td className="num" data-label="Ventas">{formatoCLP(d.ventas)}</td>
+              <td className="num" data-label="% comisión">
+                <span>
+                  {d.porcentajeTexto}
+                  {!d.porServicio && <span className="base-flag" title="Ese servicio no tiene un % propio: se usó su comisión base">base</span>}
+                </span>
               </td>
-              <td className="num">{formatoCLP(d.comision)}</td>
+              <td className="num" data-label="Comisión">{formatoCLP(d.comision)}</td>
             </tr>
           ))}
         </tbody>
@@ -75,7 +77,8 @@ export default function TablaTrabajadores({ trabajadores }) {
             <tbody>
               {trabajadores.length ? trabajadores.map((w) => (
                 <Fragment key={w.id ?? w.nombre}>
-                  <tr>
+                  {/* data-label: en celulares cada fila se muestra como tarjeta con su etiqueta (H-07, ES3) */}
+                  <tr className="worker-row">
                     <td className="worker-name">
                       <button
                         type="button"
@@ -88,12 +91,12 @@ export default function TablaTrabajadores({ trabajadores }) {
                         {w.nombre}
                       </button>
                     </td>
-                    <td >{w.servicios}</td>
-                    <td >{formatoCLP(w.ventas)}</td>
-                    <td >{w.asistencia === null ? '—' : `${w.asistencia}%`}</td>
-                    <td >{w.horas} h</td>
-                    <td >{formatoCLP(w.comision)}</td>
-                    <td ><span className={`worker-status ${CLASE_ESTADO[w.estado] ?? ''}`}>{w.estado}</span></td>
+                    <td data-label="Servicios">{w.servicios}</td>
+                    <td data-label="Ventas">{formatoCLP(w.ventas)}</td>
+                    <td data-label="Asistencia">{w.asistencia === null ? '—' : `${w.asistencia}%`}</td>
+                    <td data-label="Horas trabajadas">{w.horas} h</td>
+                    <td data-label="Comisión">{formatoCLP(w.comision)}</td>
+                    <td data-label="Estado"><span className={`worker-status ${CLASE_ESTADO[w.estado] ?? ''}`}>{w.estado}</span></td>
                   </tr>
                   {abierta === w.id && (
                     <tr className="commission-detail">
