@@ -70,7 +70,8 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     #login acepta como máximo 5 peticiones por minuto.
-    "DEFAULT_THROTTLE_RATES": {"login": "5/min", "clave_anulacion": "20/hour", "instalacion": "5/min"},
+    "DEFAULT_THROTTLE_RATES": {"login": "5/min", "clave_anulacion": "20/hour", "instalacion": "5/min",
+                               "descargas_reportes": os.getenv("DJANGO_LIMITE_DESCARGAS", "20/min")},
     # A4: hay un proxy delante (Nginx). Con esto el límite usa la IP real que agrega
     # Nginx y no lo que el navegador escriba en la cabecera X-Forwarded-For
     # (si no, bastaba con cambiar esa cabecera para saltarse el límite).
@@ -181,8 +182,8 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
-    # HSTS: el navegador usará siempre HTTPS con este sitio. Se parte con 1 hora;
-    # cuando el dominio sea definitivo se puede subir a 31536000 (1 año).
-    SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_HSTS_SECONDS", "3600"))
+    # HSTS: el navegador usará siempre HTTPS con este sitio durante 1 año (antes 1 hora; H-03, pruebas ES3).
+    # Se puede bajar con DJANGO_HSTS_SECONDS en el .env mientras se prueba un dominio temporal.
+    SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_HSTS_SECONDS", "31536000"))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

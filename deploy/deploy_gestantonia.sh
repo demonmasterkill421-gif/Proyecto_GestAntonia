@@ -189,20 +189,21 @@ server {
     $IPV6
     server_name $DOMINIO $IP_PUBLICA _;
     client_max_body_size 10m;
+    server_tokens off;                # no revelar la versión de nginx (H-03, ES3)
 
     root $APP/frontend/dist;          # build de React
     index index.html;
 
     # Archivos estáticos de Django (admin, css de reservas)
     location /static/ { alias $APP/staticfiles/; expires 7d; access_log off; }
-    location /assets/ { try_files \$uri =404; expires 30d; access_log off; }
+    location /assets/ { try_files \$uri =404; expires 30d; access_log off; include /etc/nginx/snippets/gestantonia_seguridad.conf; }
 
     # Pantallas de React que comparten prefijo con Django (tienen prioridad por ser regex)
     # index.html sin caché: tras cada despliegue el navegador pide la versión nueva
     # (los archivos de /assets/ llevan un código único por versión, por eso sí se guardan 30 días)
-    location ~ ^/admin/(inicio|locales|ventas|asistencia|reportes|inventario|inventario/registrar|precios|usuarios)/?\$ { add_header Cache-Control "no-cache" always; try_files /index.html =404; }
-    location = /login { add_header Cache-Control "no-cache" always; try_files /index.html =404; }
-    location = /index.html { add_header Cache-Control "no-cache" always; }
+    location ~ ^/admin/(inicio|locales|ventas|asistencia|reportes|inventario|inventario/registrar|precios|usuarios)/?\$ { add_header Cache-Control "no-cache" always; include /etc/nginx/snippets/gestantonia_seguridad.conf; try_files /index.html =404; }
+    location = /login { add_header Cache-Control "no-cache" always; include /etc/nginx/snippets/gestantonia_seguridad.conf; try_files /index.html =404; }
+    location = /index.html { add_header Cache-Control "no-cache" always; include /etc/nginx/snippets/gestantonia_seguridad.conf; }
 
     # Django: API REST, admin de Django y módulos con templates
     location /api/      { include /etc/nginx/snippets/gestantonia_proxy.conf; }
@@ -213,8 +214,18 @@ server {
     location = /logout/ { include /etc/nginx/snippets/gestantonia_proxy.conf; }
 
     # Todo lo demás es la SPA de React (BrowserRouter)
-    location / { try_files \$uri /index.html; }
+    location / { include /etc/nginx/snippets/gestantonia_seguridad.conf; try_files \$uri /index.html; }
 }
+EOF
+# Cabeceras de seguridad para las pantallas de React (H-03 de las pruebas de la ES3).
+# Django ya envía las suyas en /api; aquí se cubre la SPA que sirve nginx directamente.
+cat > /etc/nginx/snippets/gestantonia_seguridad.conf <<'EOF'
+add_header X-Frame-Options "DENY" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header Referrer-Policy "same-origin" always;
+add_header Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()" always;
+add_header Strict-Transport-Security "max-age=31536000" always;
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
 EOF
 cat > /etc/nginx/snippets/gestantonia_proxy.conf <<'EOF'
 proxy_pass http://127.0.0.1:8000;

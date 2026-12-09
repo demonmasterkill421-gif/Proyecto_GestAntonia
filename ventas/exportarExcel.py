@@ -8,6 +8,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from gestantonia.seguridad_archivos import neutralizar_formulas
+
 ENCABEZADO = Font(bold=True, color="FFFFFF")
 RELLENO = PatternFill("solid", fgColor="B5368F")  # magenta de GestAntonia
 FORMATO_FECHA = "dd-mm-yyyy hh:mm"
@@ -140,5 +142,6 @@ def construir_excel(ventas):
     _ajustar_anchos(por_trabajadora)
 
     salida = BytesIO()
+    neutralizar_formulas(libro)  # H-01: los nombres escritos por las usuarias quedan como texto
     libro.save(salida)
     return salida.getvalue()
