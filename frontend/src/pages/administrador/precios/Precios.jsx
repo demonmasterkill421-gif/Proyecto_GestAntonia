@@ -19,6 +19,8 @@ const FILTROS = [
 const mensajeError = (err) => {
   const d = err?.response?.data;
   if (!d) return "No hay conexión con el servidor.";
+  // Respuesta que no es JSON (por ejemplo, una página de error 502 de nginx): antes se mostraba «<» (H-14, ES3)
+  if (typeof d === "string") return `el servidor no respondió correctamente (error ${err.response.status}). Intenta de nuevo.`;
   const t = d.detail ?? Object.values(d)[0];
   return Array.isArray(t) ? t.join(" ") : typeof t === "object" ? Object.values(t).flat().join(" ") : String(t);
 };
