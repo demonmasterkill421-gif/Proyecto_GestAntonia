@@ -25,6 +25,8 @@ Thumbs.db
 # Llaves y respaldos del servidor
 *.pem
 *.dump
+# Copias de seguridad de la base de datos (módulo de respaldos): nunca se suben
+gestantonia_*.sqlite3
 
 # Caché de Django (límite de intentos del login)
 .cache_django/

@@ -180,6 +180,41 @@ else
   aviso "Este equipo no usa systemd: inicie Gunicorn a mano"
 fi
 
+# ------------------------------------------------- 8b. Respaldo automático diario
+# Copia de seguridad de la base cada 24 h (manage.py respaldar_bd). Las copias se guardan
+# en $BASE/respaldos (fuera de la carpeta pública). Si prefiere cron o Windows, vea docs/RESPALDOS.md.
+paso "7b/9 Respaldo automático diario (cada 24 h)"
+install -d -o "$USUARIO" -g "$USUARIO" "$BASE/respaldos"
+if [ -d /run/systemd/system ]; then
+  cat > /etc/systemd/system/gestantonia-respaldo.service <<EOF
+[Unit]
+Description=GestAntonia · respaldo diario de la base de datos
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=$USUARIO
+Group=$USUARIO
+WorkingDirectory=$APP
+ExecStart=$VENV/bin/python manage.py respaldar_bd --tipo auto
+EOF
+  cat > /etc/systemd/system/gestantonia-respaldo.timer <<EOF
+[Unit]
+Description=GestAntonia · dispara el respaldo diario a las 03:30
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+  systemctl daemon-reload
+  systemctl enable --now gestantonia-respaldo.timer >/dev/null 2>&1
+else
+  aviso "Sin systemd: configure el respaldo diario con cron (vea docs/RESPALDOS.md)"
+fi
+
 # ---------------------------------------------------------------- 9. Nginx
 paso "8/9 Nginx (React en la raíz, Django en /api, /admin, /reservas, /panel, /login/)"
 IPV6=""; [ -e /proc/net/if_inet6 ] && IPV6="listen [::]:80;"

@@ -18,6 +18,7 @@ import { Inventario } from "./pages/administrador/inventario/Inventario";
 import { RegistrarProducto } from "./pages/administrador/inventario/RegistrarProducto";
 import { Precios } from "./pages/administrador/precios/Precios";
 import { Usuarios } from "./pages/administrador/usuarios/Usuarios";
+import { Respaldos } from "./pages/administrador/respaldos/Respaldos";
 import { Instalacion } from "./pages/Instalacion";
 
 //RESERVAS (Equipo 4)
@@ -80,6 +81,7 @@ function App() {
             <Route path="/admin/inventario/registrar" element={<RegistrarProducto />}/>
             <Route path="/admin/precios" element={<Precios />}/>
             <Route path="/admin/usuarios" element={<Usuarios />}/>
+            <Route path="/admin/respaldos" element={<Respaldos />}/>
             {/* Reservas (Equipo 4) · 3.8c: especialistas por local */}
             <Route path='/especialistas' element={<Especialistas/>} />
             <Route path='/especialistas/nueva' element={<FormEspecialista/>} />

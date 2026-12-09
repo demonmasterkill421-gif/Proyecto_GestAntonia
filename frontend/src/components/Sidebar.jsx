@@ -15,6 +15,7 @@ import {
   Package,
   Tags,
   UserCog,
+  DatabaseBackup,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { INICIO_POR_ROL } from "../config/roles";
@@ -34,6 +35,7 @@ const MENU = [
   { ruta: "/admin/inventario", etiqueta: "Inventario", icono: Package, roles: ["ADMIN"],},
   { ruta: "/admin/precios", etiqueta: "Precios", icono: Tags, roles: ["ADMIN"] },
   { ruta: "/admin/usuarios", etiqueta: "Usuarios", icono: UserCog, roles: ["ADMIN"] },
+  { ruta: "/admin/respaldos", etiqueta: "Respaldos", icono: DatabaseBackup, roles: ["ADMIN"] },
 ];
 
 const ETIQUETA_ROL = { ADMIN: "Propietaria", RECEP: "Recepcionista", TRAB: "Especialista" };

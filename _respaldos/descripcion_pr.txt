@@ -1,0 +1,41 @@
+## Respaldos de la base de datos
+
+Agrega una sección **«Respaldos»** al panel de la administradora para proteger la información del
+negocio sin ayuda técnica.
+
+### Qué incluye
+- **Respaldo manual** desde el panel (botón «Crear respaldo ahora»).
+- **Respaldo automático cada 24 h** (`manage.py respaldar_bd`), programado con un timer de systemd
+  que instala `deploy_gestantonia.sh` (alternativa con cron en `docs/RESPALDOS.md`).
+- **Restaurar** al último respaldo, con confirmación escrita (`RESTAURAR`) y una copia de seguridad
+  automática del estado actual justo antes (tipo `previo`).
+
+### Cómo está hecho
+- Nueva app `respaldos` **sin modelos**: la lista se arma leyendo los archivos, así una restauración
+  no borra su propio registro. Endpoints protegidos solo para rol ADMIN.
+- PostgreSQL con `pg_dump --format=custom` y `pg_restore --clean --if-exists`; SQLite por copia de
+  archivo en desarrollo.
+- Las copias se guardan **fuera** de la zona pública (Nginx no las sirve) y se ignoran en Git.
+  Configurable por `.env`: `RESPALDOS_DIR`, `RESPALDOS_CONSERVAR`, `PG_BIN_DIR` (Windows).
+
+### Archivos
+- Backend: `respaldos/` (app, API, `core.py`, comando `respaldar_bd`), `gestantonia/settings.py`,
+  `gestantonia/urls.py`.
+- Frontend: `pages/administrador/respaldos/Respaldos.jsx`, `api/respaldos.api.js`, y enlaces en
+  `App.jsx`, `Sidebar.jsx`, `MainAdmin.jsx`.
+- Infra/docs: `deploy/deploy_gestantonia.sh` (timer diario), `docs/RESPALDOS.md`, `.env.example`,
+  `.gitignore`.
+
+### Pruebas
+- Ida y vuelta real (respaldar → borrar datos → restaurar) verificada en **PostgreSQL** y **SQLite**.
+- Comando `respaldar_bd` y `manage.py check` sin problemas; build de frontend OK.
+- `respaldos/tests.py`: solo la administradora accede (anónimo 401, recepcionista 403, restaurar sin
+  confirmación 400).
+
+### Después de desplegar en el servidor
+No requiere migraciones. Al correr `deploy_gestantonia.sh` queda activo el timer diario; comprobar con
+`systemctl list-timers gestantonia-respaldo.timer`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+Claude-Session: https://claude.ai/code/session_01Aybyh6iKbhonvfVuwfTADF
