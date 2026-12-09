@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "asistencia.apps.AsistenciaConfig",
     "reservas.apps.ReservasConfig",  # Equipo 4: Reservas
     "reportes.apps.ReportesConfig",  # Panel de control (dashboard)
+    "respaldos.apps.RespaldosConfig",  # Copias de seguridad de la base de datos (panel de la administradora)
     # API para el frontend en React (Solución 1)
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",  # cierre de sesión real en el servidor (H-10, ES3)
