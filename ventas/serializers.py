@@ -22,6 +22,9 @@ def _es_servicio_otro(item):
     return es_servicio_otro(item)
 
 
+DESCRIPCION_MAXIMA = 200
+
+
 class DetalleVentaSerializer(serializers.ModelSerializer):
     subtotal = serializers.ReadOnlyField()
     item_nombre = serializers.CharField(source="nombre_visible", read_only=True)
@@ -97,6 +100,12 @@ class VentaSerializer(serializers.ModelSerializer):
     detalles = DetalleVentaSerializer(many=True)
     local_nombre = serializers.CharField(source="local.nombre", read_only=True)
     motivo_anulacion = serializers.SerializerMethodField()
+    # La pantalla limita la descripción a 200 caracteres; la API también (antes aceptaba cualquier largo y
+    # una descripción de 200.000 caracteres dejaba la boleta calculando más de 60 s: hallazgo H-09, ES3).
+    descripcion = serializers.CharField(
+        required=False, allow_blank=True, max_length=DESCRIPCION_MAXIMA,
+        error_messages={"max_length": f"La descripción no puede superar los {DESCRIPCION_MAXIMA} caracteres."},
+    )
 
     class Meta:
         model = RegistroDeVenta

@@ -15,6 +15,7 @@ MARGEN = 5 * mm
 UTIL = ANCHO - 2 * MARGEN
 NEGRO = colors.HexColor("#1F1218")
 GRIS = colors.HexColor("#555555")
+NOTA_MAXIMA = 300  # ventas antiguas con descripciones enormes: la boleta muestra solo el comienzo
 
 
 def clp(valor):
@@ -31,13 +32,17 @@ def _cortar(texto, fuente, tamano, ancho):
         else:
             if actual:
                 lineas.append(actual)
-            while stringWidth(p, fuente, tamano) > ancho:  # palabra más larga que el ancho
-                corte = len(p)
-                while corte > 1 and stringWidth(p[:corte], fuente, tamano) > ancho:
-                    corte -= 1
-                lineas.append(p[:corte])
-                p = p[corte:]
-            actual = p
+            # Palabra más larga que el ancho: se corta sumando el ancho de cada letra una sola vez
+            # (antes se medía el texto completo letra por letra y una palabra muy larga tardaba minutos: H-09).
+            pedazo, usado = "", 0.0
+            for letra in p:
+                w = stringWidth(letra, fuente, tamano)
+                if pedazo and usado + w > ancho:
+                    lineas.append(pedazo)
+                    pedazo, usado = "", 0.0
+                pedazo += letra
+                usado += w
+            actual = pedazo
     if actual:
         lineas.append(actual)
     return lineas or [""]
@@ -96,7 +101,8 @@ def construir_boleta(venta):
     par("TOTAL", clp(venta.monto_total), "Helvetica-Bold", 12)
     renglones.append(("---",))
     if venta.descripcion:
-        linea(f"Nota: {venta.descripcion}", "Helvetica", 7, color=GRIS)
+        nota = venta.descripcion[:NOTA_MAXIMA] + ("…" if len(venta.descripcion) > NOTA_MAXIMA else "")
+        linea(f"Nota: {nota}", "Helvetica", 7, color=GRIS)
     linea("¡Gracias por su visita!", "Helvetica-Bold", 8.5, "centro")
     linea("Comprobante interno del local. No reemplaza la boleta electrónica del SII.",
           "Helvetica", 6, "centro", GRIS)

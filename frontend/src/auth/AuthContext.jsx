@@ -12,7 +12,18 @@ const LIMITE_MS = MINUTOS_INACTIVIDAD * 60 * 1000;
 const EVENTOS_ACTIVIDAD = ["mousemove", "mousedown", "keydown", "scroll", "touchstart"];
 
 // La sesión vive en sessionStorage: se borra sola al cerrar la pestaña.
+// Antes de borrarla se avisa al servidor para que el refresh quede invalidado (H-10, pruebas ES3):
+// así una copia del token ya no sirve después de «Cerrar sesión» o del cierre por inactividad.
 const limpiarSesion = () => {
+  const refresh = sessionStorage.getItem("refresh");
+  if (refresh) {
+    fetch(`${import.meta.env.VITE_API_URL ?? ""}/api/logout/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh }),
+      keepalive: true, // se envía aunque la página cambie de inmediato
+    }).catch(() => {});
+  }
   sessionStorage.removeItem("token");
   sessionStorage.removeItem("refresh");
   sessionStorage.removeItem("ultimaActividad");
