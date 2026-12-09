@@ -17,5 +17,9 @@ Detalles:
 - Probado de extremo a extremo (respaldar -> borrar -> restaurar) en PostgreSQL y SQLite; pruebas de
   permiso de la API incluidas. Guía completa en docs/RESPALDOS.md.
 
+CI: las pruebas ahora corren sobre PostgreSQL (igual que producción). Antes usaban SQLite, donde la
+prueba de ventas simultáneas F-01 no puede pasar (SQLite no tiene bloqueo de filas y la base se
+bloquea con varios hilos). En PostgreSQL pasan las 349 pruebas.
+
 Claude-Session: https://claude.ai/code/session_01Aybyh6iKbhonvfVuwfTADF
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

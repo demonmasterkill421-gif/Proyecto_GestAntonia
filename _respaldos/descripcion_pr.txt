@@ -18,17 +18,23 @@ negocio sin ayuda técnica.
 - Las copias se guardan **fuera** de la zona pública (Nginx no las sirve) y se ignoran en Git.
   Configurable por `.env`: `RESPALDOS_DIR`, `RESPALDOS_CONSERVAR`, `PG_BIN_DIR` (Windows).
 
+### Arreglo del CI (corregía una falla que ya existía en main)
+- El workflow `tests.yml` ahora corre sobre **PostgreSQL** (como producción). Antes usaba SQLite,
+  donde la prueba de ventas simultáneas **F-01** falla siempre: SQLite no tiene bloqueo de filas
+  (`select_for_update`) y la base se bloquea con varios hilos. En PostgreSQL pasan las **349 pruebas**.
+
 ### Archivos
 - Backend: `respaldos/` (app, API, `core.py`, comando `respaldar_bd`), `gestantonia/settings.py`,
   `gestantonia/urls.py`.
 - Frontend: `pages/administrador/respaldos/Respaldos.jsx`, `api/respaldos.api.js`, y enlaces en
   `App.jsx`, `Sidebar.jsx`, `MainAdmin.jsx`.
-- Infra/docs: `deploy/deploy_gestantonia.sh` (timer diario), `docs/RESPALDOS.md`, `.env.example`,
-  `.gitignore`.
+- Infra/docs: `.github/workflows/tests.yml` (CI en PostgreSQL), `deploy/deploy_gestantonia.sh`
+  (timer diario), `docs/RESPALDOS.md`, `.env.example`, `.gitignore`.
 
 ### Pruebas
-- Ida y vuelta real (respaldar → borrar datos → restaurar) verificada en **PostgreSQL** y **SQLite**.
-- Comando `respaldar_bd` y `manage.py check` sin problemas; build de frontend OK.
+- Suite completa **verde en PostgreSQL: 349 pruebas, OK** (incluye F-01 y las nuevas de respaldos).
+- Ida y vuelta real (respaldar → borrar datos → restaurar) verificada en PostgreSQL y SQLite.
+- Comando `respaldar_bd`, `manage.py check` y build de frontend sin problemas.
 - `respaldos/tests.py`: solo la administradora accede (anónimo 401, recepcionista 403, restaurar sin
   confirmación 400).
 

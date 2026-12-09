@@ -9,9 +9,33 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
+
+    # El CI corre sobre PostgreSQL (igual que producción). Antes usaba SQLite, donde la prueba de
+    # ventas simultáneas (F-01) no puede pasar: SQLite no tiene bloqueo de filas (select_for_update)
+    # y la base se bloquea con varios hilos escribiendo a la vez.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: gestantonia_ci
+          POSTGRES_USER: gestantonia
+          POSTGRES_PASSWORD: gestantonia
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     env:
-      DB_ENGINE: sqlite
-      DJANGO_SECRET_KEY: clave-solo-para-ci
+      DB_ENGINE: postgresql
+      DB_NAME: gestantonia_ci
+      DB_USER: gestantonia
+      DB_PASSWORD: gestantonia
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DJANGO_SECRET_KEY: clave-solo-para-ci-larga-y-sin-valor-real
       DJANGO_DEBUG: "True"
 
     steps:
