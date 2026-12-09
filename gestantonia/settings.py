@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "reportes.apps.ReportesConfig",  # Panel de control (dashboard)
     # API para el frontend en React (Solución 1)
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",  # cierre de sesión real en el servidor (H-10, ES3)
     "corsheaders",
 ]
 
@@ -92,6 +93,10 @@ CACHES = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(hours=8),
+    # H-10 (pruebas ES3): cada renovación entrega un refresh nuevo y el anterior queda en la lista negra;
+    # al cerrar sesión, /api/logout/ invalida el refresh, así un token copiado deja de servir.
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
 }
 
 ROOT_URLCONF = "gestantonia.urls"
@@ -145,6 +150,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "usuarios.validadores.PalabrasDelNegocioValidator"},  # H-11 (pruebas ES3)
 ]
 
 LOGIN_URL = "usuarios:login"

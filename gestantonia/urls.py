@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import include, path
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from usuarios.api import LoginView, MeView
+from usuarios.api import LoginView, LogoutView, MeView
 from usuarios.instalacion import InstalacionView
 
 admin.site.site_header = "GestAntonia · Administración"
@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/locales/", include("locales.urls")),  # crear y editar locales (solo administradora)
     path("api/me/", MeView.as_view()), #Invoca a MeView y lo convierte en una vista para que react lo acepte
     path("api/token/refresh/", TokenRefreshView.as_view()),
+    path("api/logout/", LogoutView.as_view()),  # invalida el refresh al cerrar sesión (H-10, ES3)
     path("api/reservas/", include("reservas.api_urls")),  # Equipo 4 · Reservas (2.17)
     path("api/", include("asistencia.urls")), #Asistencia con QR
     path("api/", include("ventas.urls")), #Ventas: el router ya agrega "ventas/" y "solicitudes-anulacion/"

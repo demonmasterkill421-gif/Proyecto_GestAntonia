@@ -1,9 +1,12 @@
 from rest_framework.exceptions import Throttled #3.10: respuesta 429 cuando la cuenta está bloqueada
-from rest_framework.permissions import IsAuthenticated #Valida si es un usuario autenticado, de lo contrario retorna un 401
+from rest_framework import status
+from rest_framework.permissions import AllowAny, IsAuthenticated #Valida si es un usuario autenticado, de lo contrario retorna un 401
 from rest_framework.response import Response #Devuelve datos desde una vista (diccionario(django) > json(http) > objetos de javascript(react))
 from rest_framework.throttling import ScopedRateThrottle #A4: limita cuántas peticiones se aceptan por minuto
 from rest_framework.views import APIView #Plantilla para armar vistas
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer #Serializer que se encarga del Login, obtener un par de tókens
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView #Atiende la petición desde react y se los envía a serializer y desvuelve la respuesta en diccionario
 
 from .bloqueo import esta_bloqueado
@@ -49,3 +52,18 @@ class MeView(APIView):
 
     def get(self, request):
         return Response(datos_usuario(request.user))
+
+
+class LogoutView(APIView):
+    """POST /api/logout/ {"refresh": "..."} · invalida el refresh en el servidor (lista negra de SimpleJWT).
+    Antes «Cerrar sesión» solo borraba el token del navegador y una copia seguía sirviendo 8 horas (H-10)."""
+    permission_classes = [AllowAny]  # también debe funcionar si el access ya venció
+    authentication_classes = []
+
+    def post(self, request):
+        try:
+            RefreshToken(request.data.get("refresh", "")).blacklist()
+        except TokenError:
+            pass  # vencido, alterado o ya cerrado: el resultado es el mismo, la sesión no sirve
+        return Response(status=status.HTTP_205_RESET_CONTENT)
+
