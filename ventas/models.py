@@ -217,10 +217,6 @@ class RegistroDeVenta(models.Model):
     @transaction.atomic
     def confirmar_venta(self):
         """confirmarVenta(): Bool · valida, descuenta stock y asigna el folio de la boleta (RF-R02 a RF-R04)."""
-        # Se bloquea la fila del LOCAL antes de calcular el folio: así dos recepcionistas que confirman a la
-        # vez en el mismo local esperan su turno y nunca calculan el mismo número. Antes el FOR UPDATE iba
-        # sobre un MAX() (que no bloquea nada) y 20 de 40 ventas simultáneas fallaban con folio repetido (H-13).
-        self._meta.get_field("local").related_model.objects.select_for_update().only("pk").get(pk=self.local_id)
         venta = RegistroDeVenta.objects.select_for_update().get(pk=self.pk)
         venta._validar_editable()
         detalles = list(venta.detalles.select_related("item__producto"))
@@ -229,7 +225,12 @@ class RegistroDeVenta(models.Model):
         for d in detalles:
             if d.item.es_producto:
                 d.item.producto.actualizar_stock(venta.local, -d.cantidad)
-        ultimo = RegistroDeVenta.objects.filter(local=venta.local).aggregate(m=Max("folio"))["m"] or 0
+        # H-02: se bloquea el local mientras se calcula el folio. Antes, dos confirmaciones simultáneas
+        # leían el mismo "último folio" y recibían el mismo número (select_for_update no bloquea nada
+        # cuando se usa junto con aggregate). Con el bloqueo, las confirmaciones del mismo local van en fila.
+        from locales.models import Local  # import local: evita importaciones circulares
+        Local.objects.select_for_update().get(pk=venta.local_id)
+        ultimo = RegistroDeVenta.objects.filter(local_id=venta.local_id).aggregate(m=Max("folio"))["m"] or 0
         venta.folio = ultimo + 1
         venta.estado = self.Estado.CONFIRMADA
         venta.fecha = timezone.now()

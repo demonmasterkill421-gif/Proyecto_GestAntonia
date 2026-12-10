@@ -1,0 +1,99 @@
+Creating test database for alias 'default' ('test_gestantonia')...
+Found 31 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: corsheaders, messages, reportes, rest_framework, staticfiles
+  Apply all migrations: admin, asistencia, auth, catalogo, contenttypes, locales, reservas, sessions, usuarios, ventas
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying locales.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying usuarios.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying asistencia.0001_initial... OK
+  Applying asistencia.0002_initial... OK
+  Applying asistencia.0003_alter_registrodeasistencia_trabajador... OK
+  Applying asistencia.0004_remove_registrodeasistencia_una_asistencia_por_dia_and_more... OK
+  Applying asistencia.0005_registrodeasistencia_fin_colacion_and_more... OK
+  Applying catalogo.0001_initial... OK
+  Applying catalogo.0002_producto_marca... OK
+  Applying catalogo.0003_alter_producto_tipo... OK
+  Applying catalogo.0004_movimientoinventario... OK
+  Applying catalogo.0005_alter_movimientoinventario_cantidad... OK
+  Applying catalogo.0006_precio_por_local... OK
+  Applying catalogo.0007_servicio_otro... OK
+  Applying catalogo.0008_movimiento_motivo... OK
+  Applying reservas.0001_initial... OK
+  Applying reservas.0002_renombrar_clienta_a_cliente... OK
+  Applying reservas.0003_estados_de_reservo... OK
+  Applying reservas.0004_observacion_de_la_clienta... OK
+  Applying reservas.0005_servicios_por_especialista... OK
+  Applying reservas.0006_eliminar_datos_de_la_clienta... OK
+  Applying reservas.0007_horarios_y_varios_servicios... OK
+  Applying reservas.0008_falta_especialista... OK
+  Applying sessions.0001_initial... OK
+  Applying ventas.0001_initial... OK
+  Applying ventas.0002_remove_detalleventa_item_unico_por_venta_and_more... OK
+  Applying ventas.0003_solicitudanulacion... OK
+  Applying ventas.0004_remove_registrodeventa_trabajador_and_more... OK
+  Applying ventas.0005_claveanulacion... OK
+  Applying ventas.0006_detalleventa_es_precio_manual_and_more... OK
+  Applying ventas.0007_descuento_en_pesos_y_comision_guardada...test_i26_anular_clave_correcta (ventas.testing.PruebasIntegracion.AnularVentaApiTest.test_i26_anular_clave_correcta) ... ok
+test_i27_anular_clave_incorrecta (ventas.testing.PruebasIntegracion.AnularVentaApiTest.test_i27_anular_clave_incorrecta) ... ok
+test_i28_anular_sin_clave_configurada (ventas.testing.PruebasIntegracion.AnularVentaApiTest.test_i28_anular_sin_clave_configurada) ... ok
+test_i29_anular_sin_motivo (ventas.testing.PruebasIntegracion.AnularVentaApiTest.test_i29_anular_sin_motivo) ... ok
+test_i30_anular_venta_otro_local (ventas.testing.PruebasIntegracion.AnularVentaApiTest.test_i30_anular_venta_otro_local) ... ok
+test_i31_anular_dos_veces (ventas.testing.PruebasIntegracion.AnularVentaApiTest.test_i31_anular_dos_veces) ... ok
+test_i21_recepcionista_lista_su_local (ventas.testing.PruebasIntegracion.PermisosPorLocalYRolTest.test_i21_recepcionista_lista_su_local) ... ok
+test_i22_admin_lista_todos_los_locales (ventas.testing.PruebasIntegracion.PermisosPorLocalYRolTest.test_i22_admin_lista_todos_los_locales) ... ok
+test_i23_recepcionista_venta_otro_local (ventas.testing.PruebasIntegracion.PermisosPorLocalYRolTest.test_i23_recepcionista_venta_otro_local) ... ok
+test_i24_recepcionista_lista_trabajadoras (ventas.testing.PruebasIntegracion.PermisosPorLocalYRolTest.test_i24_recepcionista_lista_trabajadoras) ... ok
+test_i25_exportar_excel_solo_admin (ventas.testing.PruebasIntegracion.PermisosPorLocalYRolTest.test_i25_exportar_excel_solo_admin) ... ok
+test_i01_venta_completa (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i01_venta_completa) ... ok
+test_i02_ignora_total_del_cliente (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i02_ignora_total_del_cliente) ... ok
+test_i03_ignora_precio_del_cliente (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i03_ignora_precio_del_cliente) ... ok
+test_i04_ignora_local_enviado (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i04_ignora_local_enviado) ... ok
+test_i05_sin_sesion (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i05_sin_sesion) ... ok
+test_i06_trabajadora_no_registra (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i06_trabajadora_no_registra) ... ok
+test_i07_sin_detalles (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i07_sin_detalles) ... ok
+test_i08_item_inexistente (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i08_item_inexistente) ... ok
+test_i09_trabajador_sin_rol (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i09_trabajador_sin_rol) ... ok
+test_i10_servicio_sin_trabajadora (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i10_servicio_sin_trabajadora) ... ok
+test_i11_cantidad_sobre_maximo (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i11_cantidad_sobre_maximo) ... ok
+test_i12_descuento_fuera_de_rango (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i12_descuento_fuera_de_rango) ... ok
+test_i13_dos_tipos_de_descuento (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i13_dos_tipos_de_descuento) ... ok
+test_i14_precio_manual_servicio_normal (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i14_precio_manual_servicio_normal) ... ok
+test_i15_servicio_otro_a_mano (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i15_servicio_otro_a_mano) ... ok
+test_i16_servicio_otro_sin_precio (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i16_servicio_otro_sin_precio) ... ok
+test_i17_sin_stock (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i17_sin_stock) ... ok
+test_i18_h4_trabajadora_otro_local (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i18_h4_trabajadora_otro_local) ... expected failure
+test_i19_h4_trabajadora_inactiva (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i19_h4_trabajadora_inactiva) ... expected failure
+test_i20_h6_item_desactivado (ventas.testing.PruebasIntegracion.RegistrarVentaApiTest.test_i20_h6_item_desactivado) ... expected failure
+
+----------------------------------------------------------------------
+Ran 31 tests in 152.431s
+
+OK (expected failures=3)
+Destroying test database for alias 'default' ('test_gestantonia')...
+ OK
+System check identified no issues (0 silenced).
+
+[H3] Respuesta con ítem inexistente: {'detalles': [{'item': [ErrorDetail(string='Clave primaria "999999" inválida - objeto no existe.', code='does_not_exist')]}]}
+
+[H3] Respuesta con trabajador sin rol TRAB: {'detalles': [{'trabajador': [ErrorDetail(string='Clave primaria "96" inválida - objeto no existe.', code='does_not_exist')]}]}

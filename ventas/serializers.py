@@ -57,6 +57,19 @@ class DetalleVentaSerializer(serializers.ModelSerializer):
             "nombre_manual", "es_precio_manual", "precio_manual", "porcentaje_comision",
         ]
         read_only_fields = ["precio_unitario", "es_precio_manual", "porcentaje_comision"]
+        # H-05: mensajes para el usuario, en lugar del texto técnico de DRF («Clave primaria … inválida»)
+        extra_kwargs = {
+            "item": {"error_messages": {
+                "required": "Selecciona el ítem que se vende.",
+                "null": "Selecciona el ítem que se vende.",
+                "does_not_exist": "El ítem seleccionado no existe.",
+                "incorrect_type": "El ítem seleccionado no es válido.",
+            }},
+            "trabajador": {"error_messages": {
+                "does_not_exist": "La trabajadora seleccionada no existe.",
+                "incorrect_type": "La trabajadora seleccionada no es válida.",
+            }},
+        }
 
     def validate_cantidad(self, value):
         if value < 1:
@@ -73,12 +86,19 @@ class DetalleVentaSerializer(serializers.ModelSerializer):
         return obj.trabajador.get_full_name() or obj.trabajador.email
 
     def validate_trabajador(self, value):
-        if value is not None and value.rol != "TRAB":
-            raise serializers.ValidationError("El usuario debe tener rol de Trabajador.")
+        if value is not None:
+            if value.rol != "TRAB":
+                raise serializers.ValidationError("El usuario debe tener rol de Trabajador.")
+            if not value.is_active:
+                # H-03: una trabajadora desactivada no puede quedar en una venta nueva
+                raise serializers.ValidationError("La trabajadora seleccionada está inactiva.")
         return value
 
     def validate(self, datos):
         item = datos["item"]
+        if not item.activo:
+            # H-04: un ítem desactivado ya no se puede vender
+            raise serializers.ValidationError({"item": f"«{item.nombre}» está desactivado y no se puede vender."})
         precio = datos.get("precio_manual")
         nombre = (datos.get("nombre_manual") or "").strip()
 
@@ -113,7 +133,10 @@ class VentaSerializer(serializers.ModelSerializer):
                   "descuento_monto", "descripcion", "monto_base", "monto_total", "estado", "motivo_anulacion",
                   "detalles"]
         read_only_fields = ["folio", "fecha", "recepcionista", "monto_base", "monto_total", "estado"]
-        extra_kwargs = {"local": {"required": False}}
+        extra_kwargs = {"local": {"required": False, "error_messages": {
+            "does_not_exist": "El local seleccionado no existe.",
+            "incorrect_type": "El local seleccionado no es válido.",
+        }}}
         validators = []
 
 
@@ -154,17 +177,34 @@ class VentaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("El descuento en pesos no es válido.")
         return value
 
+    def _local_de_la_venta(self, attrs):
+        """Mismo criterio que la vista: la recepcionista vende en su local; la administradora, en el que indique."""
+        peticion = self.context.get("request")
+        usuario = getattr(peticion, "user", None)
+        if usuario is None:
+            return attrs.get("local")
+        if usuario.rol == "ADMIN":
+            return attrs.get("local") or usuario.local
+        return usuario.local
+
     def validate(self, attrs):
         # Descuento en pesos o en %, no ambos (el de pesos deja el total exacto)
         if attrs.get("descuento_monto") and attrs.get("descuento"):
             raise serializers.ValidationError(
                 {"descuento": "Indica el descuento en pesos o en porcentaje, no ambos."}
             )
+        local = self._local_de_la_venta(attrs)
         # Cada servicio debe indicar la trabajadora que lo realiza (base de su comisión).
         for d in attrs.get("detalles", []):
             if not d["item"].es_producto and d.get("trabajador") is None:
                 raise serializers.ValidationError(
                     {"detalles": "Cada servicio debe tener la trabajadora que lo realiza."}
+                )
+            trabajador = d.get("trabajador")
+            if trabajador is not None and local is not None and trabajador.local_id != local.pk:
+                # H-03: la trabajadora debe ser del mismo local donde se registra la venta
+                raise serializers.ValidationError(
+                    {"detalles": "La trabajadora seleccionada no pertenece al local de la venta."}
                 )
         return attrs
 
