@@ -4,7 +4,7 @@ import { FileSpreadsheet, FileText } from 'lucide-react';
 import IndicadorCard from './components/IndicadorCard.jsx';
 import { GraficoGanancias, GraficoServicios } from './components/Graficos.jsx';
 import TablaTrabajadores from './components/TablaTrabajadores.jsx';
-import { descargarReporte, formatoCLP, formatoFecha, mensajeDeDescarga, obtenerReporte } from './services/reportesApi.js';
+import { descargarReporte, formatoCLP, formatoFecha, mensajeDeDescarga, mensajeDeError, obtenerReporte } from './services/reportesApi.js';
 import { CarpetaDestino } from '../../../components/CarpetaDestino.jsx';
 
 function fechaISOLocal(fecha) {
@@ -43,7 +43,7 @@ export default function Reportes({ selectedSucursal }) {
     obtenerReporte(aplicado)
       .then((datos) => { if (activo) setReporte(datos); })
       .catch((err) => {
-        if (activo) setError(err.response?.data?.detail || 'No se pudo consultar el reporte en Django. Verifica que esté encendido.');
+        if (activo) setError(mensajeDeError(err, err.response?.data?.detail));
       })
       .finally(() => { if (activo) setCargando(false); });
     return () => { activo = false; };
@@ -127,7 +127,15 @@ export default function Reportes({ selectedSucursal }) {
       </form>
 
       {cargando && <p className="loading-report" role="status">Consultando PostgreSQL mediante Django…</p>}
-      {!cargando && error && <p role="alert" className="loading-report report-error">{error}</p>}
+      {!cargando && error && (
+        <div role="alert" className="loading-report report-error">
+          <p>{error}</p>
+          {/* Ítem 2: volver a consultar sin recargar la página */}
+          <button type="button" className="export-button" onClick={() => setAplicado((actual) => ({ ...actual }))}>
+            Reintentar
+          </button>
+        </div>
+      )}
       {!cargando && !error && reporte && (
         <>
           <div className="stats-grid">

@@ -20,7 +20,7 @@ export function RegistrarProducto() {
     costo: "",
     local: "",
     cantidad: "0",
-    stock_minimo: "0",
+    stock_minimo: "1",
     descripcion: "",
   });
 
@@ -108,28 +108,28 @@ export function RegistrarProducto() {
           precio > 2147483647
       ) {
         nuevosErrores.precio =
-            "Ingresa un precio positivo no negativo";
+            "El precio de un producto de venta debe ser mayor que $0.";
       }
     }
 
 
       const camposNumericos = [
-        ["costo", 2147483647],
-        ["cantidad", 10000],
-        ["stock_minimo", 10000],
+        ["costo", 0, 2147483647],
+        ["cantidad", 0, 10000],
+        ["stock_minimo", 1, 10000],
       ];
 
-      for (const [campo, maximo] of camposNumericos) {
+      for (const [campo, minimo, maximo] of camposNumericos) {
         const valor = Number(datos[campo]);
         if (
             String(datos[campo]).trim() === "" ||
             !Number.isInteger(valor) ||
-            valor < 0 ||
+            valor < minimo ||
             valor > maximo) {
-          nuevosErrores[campo] =
-              `Ingresa un número entero entre 0 y ${maximo}.`;
+          nuevosErrores[campo] = `Ingresa un número entero entre ${minimo} y ${maximo}.`;
         }
       }
+
       setErrores(nuevosErrores);
 
       if (Object.keys(nuevosErrores).length > 0) {

@@ -2,6 +2,8 @@
 
 Las cifras salen de reportes/datos.py, así la pantalla, el Excel y el PDF siempre coinciden.
 """
+import logging
+
 from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -15,6 +17,9 @@ from .datos import ErrorReporte, construir_reporte, leer_parametros
 
 # Se conservan para quien los importaba desde aquí
 from .datos import porcentaje_variacion  # noqa: F401
+
+logger = logging.getLogger(__name__)
+MENSAJE_ERROR = "No se pudo generar el reporte. Intenta nuevamente en unos minutos."
 
 
 class _BaseReporte(APIView):
@@ -30,6 +35,15 @@ class _BaseReporte(APIView):
         except ErrorReporte as e:
             return Response({"detail": e.mensaje}, status=e.codigo)
 
+    def _generar(self, funcion):
+        """Ítem 2: un fallo inesperado responde siempre con el mismo formato JSON ({"detail": ...}),
+        sin mostrar detalles internos, y queda registrado en el log del servidor para revisarlo."""
+        try:
+            return funcion()
+        except Exception:
+            logger.exception("Error al generar el reporte")
+            return Response({"detail": MENSAJE_ERROR}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
 
 def _nombre_archivo(local, desde, hasta, extension):
     nombre = "".join(c if c.isalnum() else "_" for c in local.nombre).strip("_")
@@ -44,7 +58,8 @@ class ResumenReportesView(_BaseReporte):
         if isinstance(datos, Response):
             return datos
         local, desde, hasta = datos
-        return Response(cache.obtener("resumen", local, desde, hasta, lambda: construir_reporte(*datos)))
+        reporte = self._generar(lambda: cache.obtener("resumen", local, desde, hasta, lambda: construir_reporte(*datos)))
+        return reporte if isinstance(reporte, Response) else Response(reporte)
 
 
 class _BaseDescarga(_BaseReporte):
@@ -64,8 +79,10 @@ class ExcelReportesView(_BaseDescarga):
         from .excel import construir_excel_reporte
 
         local, desde, hasta = datos
-        archivo = cache.obtener("excel", local, desde, hasta,
-                                lambda: construir_excel_reporte(construir_reporte(*datos, con_detalle=True)))
+        archivo = self._generar(lambda: cache.obtener(
+            "excel", local, desde, hasta, lambda: construir_excel_reporte(construir_reporte(*datos, con_detalle=True))))
+        if isinstance(archivo, Response):
+            return archivo
         respuesta = HttpResponse(
             archivo,
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -84,8 +101,10 @@ class PdfReportesView(_BaseDescarga):
         from .pdf import construir_pdf_reporte
 
         local, desde, hasta = datos
-        archivo = cache.obtener("pdf", local, desde, hasta, lambda: construir_pdf_reporte(
-            cache.obtener("resumen", local, desde, hasta, lambda: construir_reporte(*datos))))
+        archivo = self._generar(lambda: cache.obtener("pdf", local, desde, hasta, lambda: construir_pdf_reporte(
+            cache.obtener("resumen", local, desde, hasta, lambda: construir_reporte(*datos)))))
+        if isinstance(archivo, Response):
+            return archivo
         respuesta = HttpResponse(archivo, content_type="application/pdf")
         respuesta["Content-Disposition"] = f'attachment; filename="{_nombre_archivo(local, desde, hasta, "pdf")}"'
         return respuesta

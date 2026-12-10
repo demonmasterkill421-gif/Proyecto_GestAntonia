@@ -1,12 +1,30 @@
 import api from '../../../../api/client.js';
 import { guardarArchivo, prepararCarpeta } from '../../../../utils/carpetas.js';
 
+// Ítem 2: si Django no responde a tiempo, se corta la espera y se avisa (antes quedaba cargando).
+const ESPERA_RESUMEN_MS = 20000;
+const ESPERA_DESCARGA_MS = 60000;
+
 // Endpoint protegido con JWT; el interceptor global agrega el token automáticamente.
 export async function obtenerReporte({ sucursal, desde, hasta }) {
   const { data } = await api.get('/api/reportes/resumen/', {
     params: { local_id: sucursal, desde, hasta },
+    timeout: ESPERA_RESUMEN_MS,
   });
   return data;
+}
+
+// Ítem 2: mensajes de error iguales en la consulta y en las descargas, según lo que pasó.
+export function mensajeDeError(err, detalle) {
+  if (err?.code === 'ECONNABORTED') {
+    return 'El reporte está tardando más de lo normal. Prueba con un período más corto o intenta de nuevo en unos minutos.';
+  }
+  if (!err?.response) return 'No hay conexión con el servidor. Revisa tu conexión e intenta nuevamente.';
+  const estado = err.response.status;
+  if (estado === 429) return 'Se hicieron demasiadas solicitudes seguidas. Espera un minuto e intenta nuevamente.';
+  if (detalle) return detalle;
+  if (estado >= 500) return 'No se pudo generar el reporte. Intenta nuevamente en unos minutos.';
+  return 'No se pudo consultar el reporte. Intenta nuevamente.';
 }
 
 export function formatoCLP(cantidad) {
@@ -29,6 +47,7 @@ export async function descargarReporte(tipo, { sucursal, desde, hasta }) {
   const respuesta = await api.get(`/api/reportes/${tipo}/`, {
     params: { local_id: sucursal, desde, hasta },
     responseType: 'blob',
+    timeout: ESPERA_DESCARGA_MS,
   });
   const extension = tipo === 'excel' ? 'xlsx' : 'pdf';
   const coincide = /filename="?([^";]+)"?/i.exec(respuesta.headers['content-disposition'] ?? '');
@@ -40,12 +59,13 @@ export async function descargarReporte(tipo, { sucursal, desde, hasta }) {
 // Los errores de una descarga llegan como Blob: se leen para mostrar el mensaje de Django.
 export async function mensajeDeDescarga(err) {
   const datos = err?.response?.data;
+  let detalle;
   if (datos instanceof Blob) {
     try {
-      return JSON.parse(await datos.text()).detail ?? 'No se pudo generar el archivo.';
+      detalle = JSON.parse(await datos.text()).detail;
     } catch {
-      return 'No se pudo generar el archivo.';
+      detalle = undefined;
     }
   }
-  return err?.response ? 'No se pudo generar el archivo.' : 'No hay conexión con el servidor.';
+  return mensajeDeError(err, detalle);
 }

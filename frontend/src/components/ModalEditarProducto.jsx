@@ -86,6 +86,15 @@ export function ModalEditarProducto({ registro, onCerrar, onGuardado }) {
     const cambios = camposModificados();
     const cantidad = ajuste === "" ? 0 : Number(ajuste);
 
+    // Ítem 2 (H03 y H05): las mismas reglas que valida la API, para avisar antes de enviar.
+    if (datos.tipo === "VENTA" && !(Number(datos.precio) > 0)) {
+      setError("El precio de un producto de venta debe ser mayor que $0.");
+      return;
+    }
+    if (!(Number(datos.stock_minimo) >= 1)) {
+      setError("El stock mínimo debe ser al menos 1.");
+      return;
+    }
     if (!Number.isInteger(cantidad)) {
       setError("La cantidad a reponer debe ser un número entero.");
       return;
@@ -211,7 +220,7 @@ export function ModalEditarProducto({ registro, onCerrar, onGuardado }) {
                 name="precio"
                 value={datos.precio}
                 onChange={cambiarCampo}
-                min="0"
+                min="1"
                 step="1"
                 required
                 className={estilo}
@@ -226,7 +235,7 @@ export function ModalEditarProducto({ registro, onCerrar, onGuardado }) {
               name="stock_minimo"
               value={datos.stock_minimo}
               onChange={cambiarCampo}
-              min="0"
+              min="1"
               max="10000"
               step="1"
               required
