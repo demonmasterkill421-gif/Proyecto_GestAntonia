@@ -14,6 +14,7 @@ import {
   Tags,
   UserCog,
   DatabaseBackup,
+  ShieldCheck,
 } from "lucide-react";
 
 export function MainAdmin() {
@@ -107,6 +108,14 @@ export function MainAdmin() {
           boton="Ver respaldos"
           ruta="/admin/respaldos"
           icono={DatabaseBackup}
+        />
+
+        <PanelAtajo
+          titulo="Seguridad"
+          descripcion="Verificación en dos pasos (MFA)"
+          boton="Ver seguridad"
+          ruta="/admin/seguridad"
+          icono={ShieldCheck}
         />
       </div>
     </Sidebar>

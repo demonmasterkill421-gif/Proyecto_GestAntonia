@@ -19,6 +19,7 @@ import { RegistrarProducto } from "./pages/administrador/inventario/RegistrarPro
 import { Precios } from "./pages/administrador/precios/Precios";
 import { Usuarios } from "./pages/administrador/usuarios/Usuarios";
 import { Respaldos } from "./pages/administrador/respaldos/Respaldos";
+import { SeguridadMfa } from "./pages/administrador/seguridad/SeguridadMfa";
 import { Instalacion } from "./pages/Instalacion";
 
 //RESERVAS (Equipo 4)
@@ -82,6 +83,7 @@ function App() {
             <Route path="/admin/precios" element={<Precios />}/>
             <Route path="/admin/usuarios" element={<Usuarios />}/>
             <Route path="/admin/respaldos" element={<Respaldos />}/>
+            <Route path="/admin/seguridad" element={<SeguridadMfa />}/>
             {/* Reservas (Equipo 4) · 3.8c: especialistas por local */}
             <Route path='/especialistas' element={<Especialistas/>} />
             <Route path='/especialistas/nueva' element={<FormEspecialista/>} />
@@ -95,6 +97,7 @@ function App() {
             <Route path='/recepcionista/registrar-venta' element={< RegistrarVenta/>} />
             <Route path='/recepcionista/ventas' element={<VentasRecepcionista/>} />
             <Route path='/recepcionista/asistencia' element={<AsistenciaRecepcionista/>} />
+            <Route path='/recepcionista/seguridad' element={<SeguridadMfa />}/>
           </Route>
 
           {/* 3. TRABAJADOR: solo entra el rol TRAB */}

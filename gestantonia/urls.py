@@ -26,6 +26,7 @@ urlpatterns = [
     path("api/", include("ventas.urls")), #Ventas: el router ya agrega "ventas/" y "solicitudes-anulacion/"
     path("api/reportes/", include("reportes.urls")), #Reportes (de main)
     path("api/respaldos/", include("respaldos.urls")),  # Copias de seguridad (solo administradora)
+    path("api/mfa/", include("mfa.urls")),  # Verificación en dos pasos (TOTP)
     path("api/catalogo/precios/", include("catalogo.precios_urls")),  # Precios por local
     path("api/catalogo/", include("catalogo.api_urls")),
 ]

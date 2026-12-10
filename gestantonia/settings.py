@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     "reservas.apps.ReservasConfig",  # Equipo 4: Reservas
     "reportes.apps.ReportesConfig",  # Panel de control (dashboard)
     "respaldos.apps.RespaldosConfig",  # Copias de seguridad de la base de datos (panel de la administradora)
+    "mfa.apps.MfaConfig",  # Verificación en dos pasos (TOTP) para el inicio de sesión de la administradora
     # API para el frontend en React (Solución 1)
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",  # cierre de sesión real en el servidor (H-10, ES3)
@@ -73,6 +74,7 @@ REST_FRAMEWORK = {
     ],
     #login acepta como máximo 5 peticiones por minuto.
     "DEFAULT_THROTTLE_RATES": {"login": "5/min", "clave_anulacion": "20/hour", "instalacion": "5/min",
+                               "mfa": "10/min",  # limita los intentos de código del segundo factor
                                "descargas_reportes": os.getenv("DJANGO_LIMITE_DESCARGAS", "20/min")},
     # A4: hay un proxy delante (Nginx). Con esto el límite usa la IP real que agrega
     # Nginx y no lo que el navegador escriba en la cabecera X-Forwarded-For
