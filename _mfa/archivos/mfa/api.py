@@ -22,12 +22,15 @@ from usuarios.models import Usuario
 from . import servicio
 
 
-class EsAdministradora(BasePermission):
-    message = "Solo la administradora puede gestionar la verificación en dos pasos."
+class PuedeGestionarMFA(BasePermission):
+    """La administradora y la recepcionista pueden gestionar su propio segundo factor."""
+    message = "No tiene permiso para gestionar la verificación en dos pasos."
 
     def has_permission(self, request, view):
         u = request.user
-        return bool(u and u.is_authenticated and getattr(u, "es_administrador", False))
+        if not (u and u.is_authenticated):
+            return False
+        return getattr(u, "es_administrador", False) or getattr(u, "rol", None) == Usuario.Rol.RECEPCIONISTA
 
 
 class EstadoMFAView(APIView):
@@ -41,7 +44,7 @@ class EstadoMFAView(APIView):
 
 
 class ConfigurarMFAView(APIView):
-    permission_classes = [IsAuthenticated, EsAdministradora]
+    permission_classes = [IsAuthenticated, PuedeGestionarMFA]
 
     def post(self, request):
         cfg, _ = servicio.iniciar_configuracion(request.user)
@@ -57,7 +60,7 @@ class ConfigurarMFAView(APIView):
 
 
 class ActivarMFAView(APIView):
-    permission_classes = [IsAuthenticated, EsAdministradora]
+    permission_classes = [IsAuthenticated, PuedeGestionarMFA]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "mfa"
 
@@ -75,7 +78,7 @@ class ActivarMFAView(APIView):
 
 
 class DesactivarMFAView(APIView):
-    permission_classes = [IsAuthenticated, EsAdministradora]
+    permission_classes = [IsAuthenticated, PuedeGestionarMFA]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "mfa"
 

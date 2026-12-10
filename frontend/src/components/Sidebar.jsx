@@ -38,6 +38,7 @@ const MENU = [
   { ruta: "/admin/usuarios", etiqueta: "Usuarios", icono: UserCog, roles: ["ADMIN"] },
   { ruta: "/admin/respaldos", etiqueta: "Respaldos", icono: DatabaseBackup, roles: ["ADMIN"] },
   { ruta: "/admin/seguridad", etiqueta: "Seguridad", icono: ShieldCheck, roles: ["ADMIN"] },
+  { ruta: "/recepcionista/seguridad", etiqueta: "Seguridad", icono: ShieldCheck, roles: ["RECEP"] },
 ];
 
 const ETIQUETA_ROL = { ADMIN: "Propietaria", RECEP: "Recepcionista", TRAB: "Especialista" };

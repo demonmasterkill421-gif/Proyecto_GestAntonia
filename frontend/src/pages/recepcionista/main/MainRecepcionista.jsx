@@ -1,4 +1,4 @@
-import { CalendarDays, CirclePlus, Receipt, UserCheck } from "lucide-react";
+import { CalendarDays, CirclePlus, Receipt, UserCheck, ShieldCheck } from "lucide-react";
 import { Sidebar } from "../../../components/Sidebar";
 import { TituloAnimado } from "../../../components/TituloAnimado";
 import { useTitulo } from "../../../hooks/useTitulo";
@@ -43,6 +43,14 @@ export function MainRecepcionista() {
           boton="Ver agenda"
           ruta="/agenda"
           icono={CalendarDays}
+        />
+
+        <PanelAtajo
+          titulo="Seguridad"
+          descripcion="Verificación en dos pasos (MFA)"
+          boton="Ver seguridad"
+          ruta="/recepcionista/seguridad"
+          icono={ShieldCheck}
         />
       </div>
     </Sidebar>

@@ -97,6 +97,7 @@ function App() {
             <Route path='/recepcionista/registrar-venta' element={< RegistrarVenta/>} />
             <Route path='/recepcionista/ventas' element={<VentasRecepcionista/>} />
             <Route path='/recepcionista/asistencia' element={<AsistenciaRecepcionista/>} />
+            <Route path='/recepcionista/seguridad' element={<SeguridadMfa />}/>
           </Route>
 
           {/* 3. TRABAJADOR: solo entra el rol TRAB */}

@@ -36,8 +36,19 @@ class MFATest(APITestCase):
     def test_anonimo_no_puede_configurar(self):
         self.assertEqual(self.client.post("/api/mfa/configurar/").status_code, 401)
 
-    def test_recepcionista_no_puede_configurar(self):
+    def test_recepcionista_puede_activar_mfa(self):
         self.client.force_authenticate(self.recep)
+        secreto = self.client.post("/api/mfa/configurar/").data["secreto"]
+        r = self.client.post("/api/mfa/activar/", {"codigo": pyotp.TOTP(secreto).now()}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(servicio.mfa_activo(self.recep))
+
+    def test_trabajador_no_puede_configurar(self):
+        trab = Usuario.objects.create_user(
+            username="trab_mfa", email="trab_mfa@gestantonia.cl",
+            password=CLAVE, rol=Usuario.Rol.TRABAJADOR,
+        )
+        self.client.force_authenticate(trab)
         self.assertEqual(self.client.post("/api/mfa/configurar/").status_code, 403)
 
     # --- alta ---
