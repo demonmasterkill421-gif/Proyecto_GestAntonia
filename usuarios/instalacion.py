@@ -24,6 +24,9 @@ from .gestion import validar_clave
 from .models import Usuario
 
 
+YA_INSTALADO = "El sistema ya tiene usuarios: inicia sesión."
+
+
 def codigo_configurado():
     return os.getenv("CODIGO_INSTALACION", "").strip()
 
@@ -68,6 +71,10 @@ class InstalacionView(APIView):
             return Response({"detail": "Falta CODIGO_INSTALACION en el .env del servidor. "
                                        "Vuelve a ejecutar el despliegue para generarlo."},
                             status=status.HTTP_403_FORBIDDEN)
+        # Con la instalación cerrada no se revisa nada más: así no se puede usar esta pantalla para
+        # adivinar el código de instalación (hallazgo H-05 de las pruebas de la ES3).
+        if not instalacion_pendiente():
+            return Response({"detail": YA_INSTALADO}, status=status.HTTP_403_FORBIDDEN)
         datos = PrimeraAdministradoraSerializer(data=request.data)
         datos.is_valid(raise_exception=True)
         datos = datos.validated_data
@@ -80,8 +87,8 @@ class InstalacionView(APIView):
             if connection.vendor == "postgresql":
                 with connection.cursor() as cursor:
                     cursor.execute(f"LOCK TABLE {Usuario._meta.db_table} IN EXCLUSIVE MODE")
-            if not instalacion_pendiente():
-                return Response({"detail": "El sistema ya tiene usuarios: inicia sesión."},
+            if not instalacion_pendiente():  # otra persona la creó mientras tanto
+                return Response({"detail": YA_INSTALADO},
                                 status=status.HTTP_403_FORBIDDEN)
             Usuario.objects.create_user(
                 username=datos["email"], email=datos["email"], password=datos["clave"],

@@ -5,6 +5,8 @@ import csv
 from django.contrib import admin
 from django.http import HttpResponse
 
+from gestantonia.seguridad_archivos import texto_csv_seguro
+
 from .models import DetalleVenta, RegistroDeVenta
 
 class DetalleVentaInline(admin.TabularInline):
@@ -30,7 +32,7 @@ def exportarVentaCSV(modeladmin, request, queryset):
         # Las trabajadoras de una venta son las de sus líneas (pueden ser varias)
         trabajadoras = sorted({str(d.trabajador) for d in venta.detalles.all() if d.trabajador})
 
-        writer.writerow([
+        writer.writerow([texto_csv_seguro(v) for v in [
             venta.id,
             venta.fecha,
             getattr(venta, "descripcion", ""),
@@ -42,7 +44,7 @@ def exportarVentaCSV(modeladmin, request, queryset):
             venta.folio,
             venta.local.nombre if venta.local else "",
             ", ".join(trabajadoras),
-        ])
+        ]])
 
     return respuesta
 

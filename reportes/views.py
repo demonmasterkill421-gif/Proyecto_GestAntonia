@@ -6,7 +6,10 @@ from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+
+from . import cache
 
 from .datos import ErrorReporte, construir_reporte, leer_parametros
 
@@ -28,10 +31,9 @@ class _BaseReporte(APIView):
             return Response({"detail": e.mensaje}, status=e.codigo)
 
 
-def _nombre_archivo(reporte, extension):
-    local = "".join(c if c.isalnum() else "_" for c in reporte["sucursal"]["name"]).strip("_")
-    periodo = reporte["periodo"]
-    return f"Reporte_{local}_{periodo['desde']}_al_{periodo['hasta']}.{extension}"
+def _nombre_archivo(local, desde, hasta, extension):
+    nombre = "".join(c if c.isalnum() else "_" for c in local.nombre).strip("_")
+    return f"Reporte_{nombre}_{desde.isoformat()}_al_{hasta.isoformat()}.{extension}"
 
 
 class ResumenReportesView(_BaseReporte):
@@ -41,10 +43,18 @@ class ResumenReportesView(_BaseReporte):
         datos = self._preparar(request)
         if isinstance(datos, Response):
             return datos
-        return Response(construir_reporte(*datos))
+        local, desde, hasta = datos
+        return Response(cache.obtener("resumen", local, desde, hasta, lambda: construir_reporte(*datos)))
 
 
-class ExcelReportesView(_BaseReporte):
+class _BaseDescarga(_BaseReporte):
+    # Generar un Excel o PDF ocupa un worker ~1 s: se limita a 20 descargas por minuto por usuaria
+    # para que una ráfaga (o un abuso) no deje sin servicio al resto (H-06, prueba de pico de la ES3).
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "descargas_reportes"
+
+
+class ExcelReportesView(_BaseDescarga):
     """GET /api/reportes/excel/?... · libro de Excel (.xlsx) con hojas de análisis y gráficos."""
 
     def get(self, request):
@@ -53,16 +63,18 @@ class ExcelReportesView(_BaseReporte):
             return datos
         from .excel import construir_excel_reporte
 
-        reporte = construir_reporte(*datos, con_detalle=True)
+        local, desde, hasta = datos
+        archivo = cache.obtener("excel", local, desde, hasta,
+                                lambda: construir_excel_reporte(construir_reporte(*datos, con_detalle=True)))
         respuesta = HttpResponse(
-            construir_excel_reporte(reporte),
+            archivo,
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
-        respuesta["Content-Disposition"] = f'attachment; filename="{_nombre_archivo(reporte, "xlsx")}"'
+        respuesta["Content-Disposition"] = f'attachment; filename="{_nombre_archivo(local, desde, hasta, "xlsx")}"'
         return respuesta
 
 
-class PdfReportesView(_BaseReporte):
+class PdfReportesView(_BaseDescarga):
     """GET /api/reportes/pdf/?... · el mismo reporte en PDF, listo para imprimir o enviar."""
 
     def get(self, request):
@@ -71,7 +83,9 @@ class PdfReportesView(_BaseReporte):
             return datos
         from .pdf import construir_pdf_reporte
 
-        reporte = construir_reporte(*datos)
-        respuesta = HttpResponse(construir_pdf_reporte(reporte), content_type="application/pdf")
-        respuesta["Content-Disposition"] = f'attachment; filename="{_nombre_archivo(reporte, "pdf")}"'
+        local, desde, hasta = datos
+        archivo = cache.obtener("pdf", local, desde, hasta, lambda: construir_pdf_reporte(
+            cache.obtener("resumen", local, desde, hasta, lambda: construir_reporte(*datos))))
+        respuesta = HttpResponse(archivo, content_type="application/pdf")
+        respuesta["Content-Disposition"] = f'attachment; filename="{_nombre_archivo(local, desde, hasta, "pdf")}"'
         return respuesta

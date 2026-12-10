@@ -1,0 +1,21 @@
+Respaldos: copias de seguridad de la base desde el panel y cada 24 h
+
+Nueva sección «Respaldos» en el panel de la administradora (RF de respaldo/recuperación):
+
+- Respaldo manual: botón «Crear respaldo ahora» (pg_dump en formato comprimido).
+- Respaldo automático cada 24 h: comando «manage.py respaldar_bd», disparado por un timer de
+  systemd que instala deploy_gestantonia.sh (o por cron; ver docs/RESPALDOS.md).
+- Restaurar: botón «Restaurar último respaldo» con confirmación escrita; antes de reemplazar los
+  datos, el sistema crea una copia «previo» del estado actual (pg_restore --clean).
+
+Detalles:
+- App «respaldos» (sin modelos): la lista se arma leyendo los archivos, para que una restauración
+  no borre su propio registro. Endpoints solo para la administradora.
+- Las copias se guardan fuera de la zona pública (no las sirve Nginx) y no se suben a GitHub
+  (.gitignore). Carpeta y retención configurables por .env (RESPALDOS_DIR, RESPALDOS_CONSERVAR).
+- Soporta PostgreSQL (pg_dump/pg_restore) y SQLite (copia del archivo) en desarrollo.
+- Probado de extremo a extremo (respaldar -> borrar -> restaurar) en PostgreSQL y SQLite; pruebas de
+  permiso de la API incluidas. Guía completa en docs/RESPALDOS.md.
+
+Claude-Session: https://claude.ai/code/session_01Aybyh6iKbhonvfVuwfTADF
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

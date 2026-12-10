@@ -13,6 +13,8 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
+from gestantonia.seguridad_archivos import celda_como_texto
+
 MAGENTA = "B5368F"
 ROSADO = "F7E3F1"
 CLP = '"$"#,##0'
@@ -73,7 +75,7 @@ class _Hoja:
             self._ancho(c, titulo)
         for f, fila in enumerate(filas, start=inicio + 1):
             for c, valor in enumerate(fila, start=1):
-                celda = self.ws.cell(row=f, column=c, value=_sin_zona(valor))
+                celda = celda_como_texto(self.ws.cell(row=f, column=c, value=_sin_zona(valor)))  # H-01
                 if c - 1 in formatos:
                     celda.number_format = formatos[c - 1]
                 self._ancho(c, valor)
