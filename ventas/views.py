@@ -1,4 +1,4 @@
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 
 from .boleta import construir_boleta, nombre_archivo
 from .exportarExcel import construir_excel
@@ -10,6 +10,7 @@ from django.utils.dateparse import parse_date
 from rest_framework import serializers, viewsets
 
 from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -53,14 +54,14 @@ def _hay_clave():
     return ClaveAnulacion.objects.exists()
 
 
+# Indica si la clave coincide con la clave de anulación guardada (False si no hay ninguna).
 def _clave_correcta(clave):
-    """True si la clave coincide con la clave de anulación guardada. Si todavía no hay ninguna, es False."""
     registro = ClaveAnulacion.objects.first()
     return registro is not None and registro.validar(clave)
 
 
+# Devuelve si existe la clave de anulación, cuándo se cambió y quién la cambió (nunca la clave).
 def _estado_clave():
-    """Dice si ya hay una clave de anulación y cuándo y quién la cambió. Nunca devuelve la clave."""
     registro = ClaveAnulacion.objects.select_related("actualizada_por").first()
     if registro is None:
         return {"existe": False, "fecha_actualizacion": None, "actualizada_por": None}
@@ -83,13 +84,19 @@ class VentaViewSet(viewsets.ModelViewSet):
         if self.action == "anular":
             return [IsAuthenticated(), EsRecepcionista(), MismoLocal()]
         if self.action == "verificar_clave":
-            # No trabaja sobre una venta en particular, así que no lleva MismoLocal
             return [IsAuthenticated(), EsRecepcionista()]
         if self.action == "clave_anulacion":
             return [IsAuthenticated(), EsAdministrador()]
         return super().get_permissions()
 
-    def get_queryset(self):
+    def get_object(self):
+        # H-03: el mensaje por defecto es técnico y en inglés («No RegistroDeVenta matches the given query.»)
+        try:
+            return super().get_object()
+        except Http404:
+            raise NotFound("La venta no existe o no pertenece a tu local.")
+
+    def get_queryset(self): #Define las ventas que visualiza cada rol
         qs = RegistroDeVenta.objects.select_related("local").prefetch_related(
             "detalles__trabajador", "detalles__item", "solicitudes_anulacion"
         )
@@ -108,7 +115,7 @@ class VentaViewSet(viewsets.ModelViewSet):
 
         return qs.filter(local=user.local)
 
-    def perform_create(self, serializer):
+    def perform_create(self, serializer): 
         user = self.request.user
 
         if user.rol == "ADMIN":
@@ -125,7 +132,7 @@ class VentaViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"], throttle_classes=[ScopedRateThrottle], throttle_scope="clave_anulacion")
     def anular(self, request, pk=None):
-        """Anula una venta confirmada. Exige el motivo y la clave de anulación, y devuelve el stock."""
+        #Anula una venta confirmada. Exige el motivo y la clave de anulación, y devuelve el stock.
         venta = self.get_object()
 
         datos = AnularVentaSerializer(data=request.data)
@@ -172,9 +179,9 @@ class VentaViewSet(viewsets.ModelViewSet):
         venta.refresh_from_db()
         return Response(self.get_serializer(venta).data)
 
+    # POST verificar-clave: comprueba la clave de anulación sin anular ninguna venta.
     @action(detail=False, methods=["post"], url_path="verificar-clave", throttle_classes=[ScopedRateThrottle], throttle_scope="clave_anulacion")
     def verificar_clave(self, request):
-        """Solo comprueba la clave de anulación, sin anular nada. El front la usa antes de pedir la confirmación."""
         clave = request.data.get("clave")
         if not isinstance(clave, str) or not clave or len(clave) > 128:
             return _error("Clave incorrecta.")
@@ -186,9 +193,9 @@ class VentaViewSet(viewsets.ModelViewSet):
 
         return Response({"detail": "Clave correcta."})
 
+    # GET: estado de la clave de anulación. POST: crea o cambia la clave (solo administradora).
     @action(detail=False, methods=["get", "post"], url_path="clave-anulacion")
     def clave_anulacion(self, request):
-        """GET: si ya hay clave y cuándo se cambió. POST: crea o cambia la clave. Solo ADMIN."""
         if request.method == "GET":
             return Response(_estado_clave())
 
@@ -200,9 +207,9 @@ class VentaViewSet(viewsets.ModelViewSet):
         registro.establecer(datos.validated_data["clave"], request.user)
         return Response(_estado_clave())
 
+    # GET boleta: devuelve la boleta de la venta en PDF (80 mm); no disponible para ventas en borrador.
     @action(detail=True, methods=["get"])
     def boleta(self, request, pk=None):
-        """Boleta de la venta en PDF (80 mm, lista para imprimir). Recepción ve solo las de su local."""
         venta = self.get_object()
         if venta.estado == RegistroDeVenta.Estado.BORRADOR:
             return _error("La venta aún no está confirmada.")
@@ -210,9 +217,9 @@ class VentaViewSet(viewsets.ModelViewSet):
         respuesta["Content-Disposition"] = f'attachment; filename="{nombre_archivo(venta)}"'
         return respuesta
 
+    # POST solicitar-anulacion: la recepcionista pide anular una venta confirmada; la administradora decide.
     @action(detail=True, methods=["post"], url_path="solicitar-anulacion")
     def solicitar_anulacion(self, request, pk=None):
-        """La recepcionista pide anular una venta confirmada de su local. La administradora decide."""
         if request.user.rol == "ADMIN":
             return _error("La administradora anula las ventas directamente.", 403)
 
@@ -243,9 +250,9 @@ class VentaViewSet(viewsets.ModelViewSet):
         ).get(pk=solicitud.pk)
         return Response(SolicitudAnulacionSerializer(solicitud).data, status=201)
 
+    # POST exportar: genera un Excel con las ventas indicadas por ids (solo administradora).
     @action(detail=False, methods=["post"])
     def exportar(self, request):
-        """Excel con las ventas indicadas (las que la administradora ve filtradas). Solo ADMIN."""
         if request.user.rol != "ADMIN":
             return Response({"detail": "Solo la administradora puede exportar ventas."}, status=403)
 
@@ -273,16 +280,16 @@ class VentaViewSet(viewsets.ModelViewSet):
         respuesta["Content-Disposition"] = 'attachment; filename="ventas.xlsx"'
         return respuesta
 
+    # Devuelve el local cuyos precios y stock se muestran: el de la usuaria o, si es administradora, el de ?local=.
     def _local_de_precios(self, request):
-        """Local cuyos precios se muestran: el de la recepcionista o, para la administradora, ?local=<id>."""
         local_id = request.query_params.get("local")
         if request.user.rol == "ADMIN" and local_id and local_id.isdecimal():
             return Local.objects.filter(pk=int(local_id)).first() or request.user.local
         return request.user.local
 
+    # GET servicios: servicios activos con el precio del local.
     @action(detail=False, methods=["get"])
     def servicios(self, request):
-        """Servicios activos con el precio del local (el Mall puede tener precios distintos)."""
         especiales = precios_del_local(self._local_de_precios(request))
         datos = []
         for s in Servicio.objects.filter(activo=True).order_by("nombre"):
@@ -292,13 +299,9 @@ class VentaViewSet(viewsets.ModelViewSet):
             })
         return Response(datos)
 
+    # GET trabajadoras: trabajadoras activas del local (la administradora puede filtrar con ?local=).
     @action(detail=False, methods=["get"])
     def trabajadoras(self, request):
-        """Trabajadoras activas que pueden realizar servicios, leídas desde la base de datos.
-
-        La recepcionista ve las de su local. La administradora ve las del local indicado
-        con ?local=<id> o, si no indica local, las de todos los locales.
-        """
         user = request.user
         qs = Usuario.objects.filter(rol=Usuario.Rol.TRABAJADOR, is_active=True)
         if user.rol == "ADMIN":
@@ -316,9 +319,9 @@ class VentaViewSet(viewsets.ModelViewSet):
         ]
         return Response(datos)
 
+    # GET productos: productos de venta e insumos activos, con el stock del local.
     @action(detail=False, methods=["get"])
     def productos(self, request):
-        """Productos de venta e insumos activos, con el stock del local del usuario."""
         local = self._local_de_precios(request)
         especiales = precios_del_local(local)
         datos = []
@@ -333,12 +336,8 @@ class VentaViewSet(viewsets.ModelViewSet):
         return Response(datos)
 
 
+# Solicitudes de anulación: la administradora ve todas y las aprueba o rechaza; la recepcionista ve las suyas.
 class SolicitudAnulacionViewSet(viewsets.ReadOnlyModelViewSet):
-    """
-    Solicitudes de anulación.
-    - La administradora ve todas (puede filtrar por ?estado= y ?local=) y las aprueba o rechaza.
-    - La recepcionista ve solo las que ella pidió.
-    """
     serializer_class = SolicitudAnulacionSerializer
     permission_classes = [IsAuthenticated, EsRecepcionista]
 
@@ -364,9 +363,9 @@ class SolicitudAnulacionViewSet(viewsets.ReadOnlyModelViewSet):
 
         return qs
 
+    # POST aprobar: aprueba una solicitud pendiente, anula la venta y devuelve el stock (solo administradora).
     @action(detail=True, methods=["post"])
     def aprobar(self, request, pk=None):
-        """Aprueba el pedido: anula la venta (devuelve el stock) y cierra la solicitud."""
         solicitud = self.get_object()
 
         datos = ResponderSolicitudSerializer(data=request.data)
@@ -392,9 +391,9 @@ class SolicitudAnulacionViewSet(viewsets.ReadOnlyModelViewSet):
         solicitud.refresh_from_db()
         return Response(self.get_serializer(solicitud).data)
 
+    # POST rechazar: rechaza una solicitud pendiente; la venta queda sin cambios (solo administradora).
     @action(detail=True, methods=["post"])
     def rechazar(self, request, pk=None):
-        """Rechaza el pedido: la venta queda como estaba."""
         solicitud = self.get_object()
 
         datos = ResponderSolicitudSerializer(data=request.data)

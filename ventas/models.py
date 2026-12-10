@@ -225,8 +225,12 @@ class RegistroDeVenta(models.Model):
         for d in detalles:
             if d.item.es_producto:
                 d.item.producto.actualizar_stock(venta.local, -d.cantidad)
-        ultimo = (RegistroDeVenta.objects.select_for_update()
-                  .filter(local=venta.local).aggregate(m=Max("folio"))["m"]) or 0
+        # H-02: se bloquea el local mientras se calcula el folio. Antes, dos confirmaciones simultáneas
+        # leían el mismo "último folio" y recibían el mismo número (select_for_update no bloquea nada
+        # cuando se usa junto con aggregate). Con el bloqueo, las confirmaciones del mismo local van en fila.
+        from locales.models import Local  # import local: evita importaciones circulares
+        Local.objects.select_for_update().get(pk=venta.local_id)
+        ultimo = RegistroDeVenta.objects.filter(local_id=venta.local_id).aggregate(m=Max("folio"))["m"] or 0
         venta.folio = ultimo + 1
         venta.estado = self.Estado.CONFIRMADA
         venta.fecha = timezone.now()

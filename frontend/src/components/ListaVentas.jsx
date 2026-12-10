@@ -1,6 +1,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import {
+  ArrowDown,
+  ArrowUp,
   Ban,
   ChevronDown,
   Download,
@@ -75,6 +77,13 @@ const ESTADOS = {
   CONFIRMADA: { texto: "Confirmada", clase: "bg-emerald-100 text-emerald-700" },
   ANULADA: { texto: "Anulada", clase: "bg-gray-200 text-gray-600" },
 };
+
+// Campos por los que se puede ordenar el listado
+const opcionesOrden = [
+  ["fecha", "Fecha"],
+  ["folio", "Folio"],
+  ["total", "Total"],
+];
 
 // El motivo de la anulación: mínimo y máximo de letras (el servidor exige lo mismo)
 const MOTIVO_MINIMO = 5;
@@ -175,6 +184,7 @@ export function ListaVentas({ rol }) {
   const [exportandoPdf, setExportandoPdf] = useState(false);
   const [periodoElegido, setPeriodoElegido] = useState("Hoy"); // último botón de período que se tocó
   const [periodoPanel, setPeriodoPanel] = useState("Hoy"); // lo mismo, dentro del panel de filtros
+  const [orden, setOrden] = useState({ campo: "fecha", sentido: "desc" }); // por defecto: las más recientes primero
 
   // Ventana para anular una venta con la clave de anulación
   const [dialogo, setDialogo] = useState(false); // ventana abierta o cerrada
@@ -279,6 +289,19 @@ export function ListaVentas({ rol }) {
     setDescarga(false);
   };
   const cambiarBorrador = (nombre) => (valor) => setBorrador({ ...borrador, [nombre]: valor });
+
+  // Orden del listado. La fecha parte con las más recientes primero; el folio y el total, de menor a mayor.
+  const sentidoInicial = (campo) => (campo === "fecha" ? "desc" : "asc");
+  const elegirCampoOrden = (campo) => setOrden({ campo, sentido: sentidoInicial(campo) });
+  const invertirOrden = () => setOrden((o) => ({ ...o, sentido: o.sentido === "asc" ? "desc" : "asc" }));
+  // Al tocar el título de una columna: si ya estaba ordenada por ella, se invierte; si no, se ordena por ella
+  const tocarEncabezado = (campo) => (orden.campo === campo ? invertirOrden() : elegirCampoOrden(campo));
+  const indicadorOrden = (campo) =>
+    orden.campo !== campo ? null : orden.sentido === "asc" ? <ArrowUp size={16} /> : <ArrowDown size={16} />;
+  const ariaOrden = (campo) =>
+    orden.campo !== campo ? "none" : orden.sentido === "asc" ? "ascending" : "descending";
+  const valorOrden = (v) =>
+    orden.campo === "folio" ? Number(v.folio ?? 0) : orden.campo === "total" ? Number(v.monto_total) : new Date(v.fecha).getTime();
 
   // ¿Ya existe la clave de anulación? (null mientras se consulta). Si no existe, el botón dice "Crear"
   const [hayClave, setHayClave] = useState(null);
@@ -458,7 +481,11 @@ export function ListaVentas({ rol }) {
           trabajadorasDe(v).some((n) => n.toLowerCase().includes(busqueda)))
       );
     })
-    .sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+    .sort((a, b) => {
+      const diferencia = valorOrden(a) - valorOrden(b);
+      if (diferencia === 0) return new Date(b.fecha) - new Date(a.fecha); // empate: la más reciente primero
+      return orden.sentido === "asc" ? diferencia : -diferencia;
+    });
 
   // Las anuladas no suman al total
   const total = filtradas.filter((v) => v.estado === "CONFIRMADA").reduce((suma, v) => suma + v.monto_total, 0);
@@ -756,6 +783,31 @@ export function ListaVentas({ rol }) {
         />
       </div>
 
+      {/* Orden del listado: campo y sentido (ascendente o descendente) */}
+      <div role="group" aria-label="Orden" className="flex flex-wrap items-center gap-3 px-4 pb-3 sm:px-6">
+        <span className="text-base font-semibold text-[#9c2d7b]">Ordenar por</span>
+        <select
+          value={orden.campo}
+          onChange={(e) => elegirCampoOrden(e.target.value)}
+          className="h-11 cursor-pointer rounded-lg border border-[#e6b8d4] bg-white px-3 text-base font-semibold text-[#b5368f] focus:border-[#b5368f] focus:outline-none focus:ring-2 focus:ring-[#b5368f]/30"
+        >
+          {opcionesOrden.map(([valor, nombre]) => (
+            <option key={valor} value={valor}>
+              {nombre}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={invertirOrden}
+          aria-label={orden.sentido === "asc" ? "Orden ascendente. Cambiar a descendente" : "Orden descendente. Cambiar a ascendente"}
+          className="flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-[#b5368f] bg-white px-4 text-base font-semibold text-[#b5368f] hover:bg-[#fbeef6]"
+        >
+          {orden.sentido === "asc" ? <ArrowUp size={18} /> : <ArrowDown size={18} />}
+          {orden.sentido === "asc" ? "Ascendente" : "Descendente"}
+        </button>
+      </div>
+
       {/* En el celular, si hay un botón de período marcado, ya dice las fechas y esta línea se esconde */}
       <p
         className={`px-4 pb-4 text-base font-medium text-[#9c2d7b] sm:px-6 ${
@@ -834,12 +886,36 @@ export function ListaVentas({ rol }) {
             <table className="w-full min-w-[46rem] text-left text-base text-[#1f1218]">
               <thead>
                 <tr className="border-b border-[#e6b8d4] text-base text-[#9c2d7b]">
-                  <th className="py-2 pr-3 font-semibold">Folio</th>
-                  <th className="py-2 pr-3 font-semibold">Fecha</th>
+                  <th className="py-2 pr-3 font-semibold" aria-sort={ariaOrden("folio")}>
+                    <button
+                      type="button"
+                      onClick={() => tocarEncabezado("folio")}
+                      className="flex cursor-pointer items-center gap-1 font-semibold hover:underline"
+                    >
+                      Folio {indicadorOrden("folio")}
+                    </button>
+                  </th>
+                  <th className="py-2 pr-3 font-semibold" aria-sort={ariaOrden("fecha")}>
+                    <button
+                      type="button"
+                      onClick={() => tocarEncabezado("fecha")}
+                      className="flex cursor-pointer items-center gap-1 font-semibold hover:underline"
+                    >
+                      Fecha {indicadorOrden("fecha")}
+                    </button>
+                  </th>
                   {esAdmin && <th className="py-2 pr-3 font-semibold">Local</th>}
                   <th className="py-2 pr-3 font-semibold">Trabajadora</th>
                   <th className="py-2 pr-3 font-semibold">Pago</th>
-                  <th className="py-2 pr-3 font-semibold">Total</th>
+                  <th className="py-2 pr-3 font-semibold" aria-sort={ariaOrden("total")}>
+                    <button
+                      type="button"
+                      onClick={() => tocarEncabezado("total")}
+                      className="flex cursor-pointer items-center gap-1 font-semibold hover:underline"
+                    >
+                      Total {indicadorOrden("total")}
+                    </button>
+                  </th>
                   <th className="py-2 pr-3 font-semibold">Estado</th>
                   <th className="w-8" />
                 </tr>
