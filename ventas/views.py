@@ -5,18 +5,21 @@ from .exportarExcel import construir_excel
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import CharField, Q, Sum, Value
+from django.db.models.functions import Cast, Concat
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import serializers, viewsets
 
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
 
-from .models import RegistroDeVenta, SolicitudAnulacion, ClaveAnulacion
+from .models import ClaveAnulacion, DetalleVenta, RegistroDeVenta, SolicitudAnulacion
 from .permissions import EsAdministrador, EsRecepcionista, MismoLocal
 from .serializers import (
     CambiarClaveAnulacionSerializer,
@@ -74,8 +77,34 @@ def _estado_clave():
     }
 
 
+# H-06: la revisión de la clave estaba repetida en «anular» y en «verificar_clave».
+# Devuelve la respuesta de error si la clave no sirve, o None si es correcta.
+def revisarClave(clave):
+    if not _hay_clave():
+        return _error(SIN_CLAVE)
+    if not _clave_correcta(clave):
+        return _error("Clave incorrecta.")
+    return None
+
+class PaginacionVentas(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = "page_size"
+    max_page_size = 500
+
+    def paginate_queryset(self, queryset, request, view=None):
+        confirmadas = queryset.filter(estado=RegistroDeVenta.Estado.CONFIRMADA)
+        self.totalConfirmado = confirmadas.aggregate(total=Sum("monto_total"))["total"] or 0
+        return super().paginate_queryset(queryset, request, view)
+
+    def get_paginated_response(self, data):
+        respuesta = super().get_paginated_response(data)
+        respuesta.data["total_confirmado"] = self.totalConfirmado
+        return respuesta
+
+
 class VentaViewSet(viewsets.ModelViewSet):
     serializer_class = VentaSerializer
+    pagination_class = PaginacionVentas
     permission_classes = [IsAuthenticated, EsRecepcionista, MismoLocal]
     http_method_names = ["get", "post", "head", "options"]
     throttle_scope = None
@@ -111,9 +140,47 @@ class VentaViewSet(viewsets.ModelViewSet):
 
         if user.rol == "ADMIN":
             local = self.request.query_params.get("local")
-            return qs.filter(local_id=local) if local else qs
+            if local:
+                qs = qs.filter(local_id=local)
+        else:
+            qs = qs.filter(local=user.local)
 
-        return qs.filter(local=user.local)
+        if self.action == "list":
+            qs = self.filtrarListado(qs)
+        return qs
+
+    # H-04: como el listado llega por páginas, el estado, el método de pago, la búsqueda y el orden
+    # se resuelven aquí, en el servidor, y no en la pantalla (que ya no tiene todas las ventas).
+    def filtrarListado(self, qs):
+        params = self.request.query_params
+        qs = qs.exclude(estado=RegistroDeVenta.Estado.BORRADOR)
+
+        estado = params.get("estado")
+        if estado in RegistroDeVenta.Estado.values:
+            qs = qs.filter(estado=estado)
+
+        pago = params.get("metodo_pago")
+        if pago in RegistroDeVenta.MetodoPago.values:
+            qs = qs.filter(metodo_pago=pago)
+
+        # Búsqueda por folio o por el nombre de una trabajadora de la venta
+        texto = (params.get("q") or "").strip()[:100]
+        if texto:
+            trabajadoras = (
+                Usuario.objects.annotate(nombreCompleto=Concat("first_name", Value(" "), "last_name"))
+                .filter(Q(nombreCompleto__icontains=texto) | Q(email__icontains=texto))
+                .values("pk")
+            )
+            ventasDeTrabajadoras = DetalleVenta.objects.filter(trabajador__in=trabajadoras).values("venta")
+            qs = qs.annotate(folioTexto=Cast("folio", CharField())).filter(
+                Q(folioTexto__icontains=texto) | Q(pk__in=ventasDeTrabajadoras)
+            )
+
+        # Orden: por fecha (por defecto), folio o total; el empate se resuelve con la más reciente
+        campos = {"fecha": "fecha", "folio": "folio", "total": "monto_total"}
+        campo = campos.get(params.get("orden"), "fecha")
+        descendente = params.get("sentido", "desc") != "asc"
+        return qs.order_by(f"-{campo}" if descendente else campo, "-fecha", "-id")
 
     def perform_create(self, serializer): 
         user = self.request.user
@@ -140,10 +207,9 @@ class VentaViewSet(viewsets.ModelViewSet):
         motivo = datos.validated_data["motivo"]
 
         # La clave se revisa antes de tocar la venta: si no sirve, no se bloquea nada ni se mueve el stock
-        if not _hay_clave():
-            return _error(SIN_CLAVE)
-        if not _clave_correcta(datos.validated_data["clave"]):
-            return _error("Clave incorrecta.")
+        errorClave = revisarClave(datos.validated_data["clave"])
+        if errorClave is not None:
+            return errorClave
 
         try:
             with transaction.atomic():
@@ -186,10 +252,9 @@ class VentaViewSet(viewsets.ModelViewSet):
         if not isinstance(clave, str) or not clave or len(clave) > 128:
             return _error("Clave incorrecta.")
 
-        if not _hay_clave():
-            return _error(SIN_CLAVE)
-        if not _clave_correcta(clave):
-            return _error("Clave incorrecta.")
+        errorClave = revisarClave(clave)
+        if errorClave is not None:
+            return errorClave
 
         return Response({"detail": "Clave correcta."})
 

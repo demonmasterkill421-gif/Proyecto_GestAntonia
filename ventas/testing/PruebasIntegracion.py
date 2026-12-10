@@ -8,8 +8,8 @@ con un rol y un local concretos.
 Cómo ejecutarlas (desde la carpeta donde está manage.py):
     python manage.py test ventas.testing.PruebasIntegracion -v 2
 
-Estas pruebas protegen las correcciones de los hallazgos H-03 (trabajadora de otro local o inactiva),
-H-04 (ítem desactivado) y H-05 (mensajes técnicos). Antes de corregir el código estaban marcadas como
+Estas pruebas protegen las correcciones de los hallazgos H-01 (trabajadora de otro local o inactiva),
+H-02 (ítem desactivado) y H-03 (mensajes técnicos). Antes de corregir el código estaban marcadas como
 @expectedFailure; después de la corrección pasan como pruebas normales.
 """
 from django.core.cache import cache
@@ -161,7 +161,7 @@ class RegistrarVentaApiTest(BaseApiTestCase):
         self.assertIn("detalles", respuesta.data)
 
     def test_i08_item_inexistente(self):
-        # H-05: el mensaje que ve la recepcionista debe ser entendible, no el texto técnico de DRF.
+        # H-03: el mensaje que ve la recepcionista debe ser entendible, no el texto técnico de DRF.
         detalle = {"item": 999999, "cantidad": 1}
 
         respuesta = self.registrar(self.recepA, self.armarPayload([detalle]))
@@ -170,7 +170,7 @@ class RegistrarVentaApiTest(BaseApiTestCase):
         self.assertIn("detalles", respuesta.data)
         self.assertIn("El ítem seleccionado no existe.", str(respuesta.data))
         self.assertNotIn("Clave primaria", str(respuesta.data))
-        print("\n[H-05] Respuesta con ítem inexistente:", respuesta.data)
+        print("\n[H-03] Respuesta con ítem inexistente:", respuesta.data)
 
     def test_i09_trabajador_sin_rol(self):
         detalle = {"item": self.servicio.id, "cantidad": 1, "trabajador": self.recepA.id}
@@ -178,7 +178,7 @@ class RegistrarVentaApiTest(BaseApiTestCase):
         respuesta = self.registrar(self.recepA, self.armarPayload([detalle]))
 
         self.assertEqual(respuesta.status_code, 400)
-        print("\n[H-05] Respuesta con trabajador sin rol TRAB:", respuesta.data)
+        print("\n[H-03] Respuesta con trabajador sin rol TRAB:", respuesta.data)
 
     def test_i10_servicio_sin_trabajadora(self):
         detalle = {"item": self.servicio.id, "cantidad": 1}
@@ -243,7 +243,7 @@ class RegistrarVentaApiTest(BaseApiTestCase):
         self.assertEqual(RegistroDeVenta.objects.count(), 0)  # la transacción se deshizo
         self.assertEqual(self.stockDe(self.producto, self.localA), 2)
 
-    # ---- Correcciones H-03 y H-04: el servidor debe rechazar estos casos ----------
+    # ---- Correcciones H-01 y H-02: el servidor debe rechazar estos casos ----------
     def test_i18_trabajadora_otro_local(self):
         respuesta = self.registrar(
             self.recepA, self.armarPayload([self.detalleServicio(self.trabajadoraB)])
@@ -397,3 +397,66 @@ class AnularVentaApiTest(BaseApiTestCase):
 
         self.assertEqual(respuesta.status_code, 400)
         self.assertEqual(self.stockDe(self.producto, self.localA), 10)  # no se devolvió dos veces
+
+
+class ListadoPaginadoTest(BaseApiTestCase):
+    """H-04: el listado llega por páginas, con el total y el orden calculados en el servidor."""
+
+    def crearVentas(self, cantidad):
+        for _ in range(cantidad):
+            respuesta = self.registrar(self.recepA, self.armarPayload([self.detalleServicio()]))
+            self.assertEqual(respuesta.status_code, 201, respuesta.data)
+
+    def pedir(self, usuario, parametros=""):
+        self.client.force_authenticate(user=usuario)
+        return self.client.get(f"{self.urlVentas}{parametros}")
+
+    def test_i32_listado_viene_paginado(self):
+        self.crearVentas(12)
+
+        respuesta = self.pedir(self.recepA, "?page_size=5")
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data["count"], 12)
+        self.assertEqual(len(respuesta.data["results"]), 5)
+        self.assertIsNotNone(respuesta.data["next"])
+        sumaConfirmadas = sum(
+            RegistroDeVenta.objects.filter(estado=RegistroDeVenta.Estado.CONFIRMADA)
+            .values_list("monto_total", flat=True)
+        )
+        self.assertEqual(respuesta.data["total_confirmado"], sumaConfirmadas)
+        print("\n[H-04] Con page_size=5: la página trae", len(respuesta.data["results"]), "ventas de", respuesta.data["count"])
+
+    def test_i33_paginas_sin_repetir_ventas(self):
+        self.crearVentas(12)
+
+        idsVistos = []
+        for pagina, esperadas in ((1, 5), (2, 5), (3, 2)):
+            respuesta = self.pedir(self.recepA, f"?page_size=5&page={pagina}")
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertEqual(len(respuesta.data["results"]), esperadas)
+            idsVistos += [v["id"] for v in respuesta.data["results"]]
+
+        self.assertEqual(len(idsVistos), 12)
+        self.assertEqual(len(set(idsVistos)), 12)
+
+    def test_i34_orden_por_folio(self):
+        self.crearVentas(6)
+
+        ascendente = self.pedir(self.recepA, "?orden=folio&sentido=asc")
+        descendente = self.pedir(self.recepA, "?orden=folio&sentido=desc")
+
+        foliosAsc = [v["folio"] for v in ascendente.data["results"]]
+        foliosDesc = [v["folio"] for v in descendente.data["results"]]
+        self.assertEqual(foliosAsc, sorted(foliosAsc))
+        self.assertEqual(foliosDesc, sorted(foliosDesc, reverse=True))
+
+    def test_i35_busqueda_por_folio(self):
+        self.crearVentas(3)
+        folioBuscado = RegistroDeVenta.objects.filter(local=self.localA).order_by("folio").first().folio
+
+        respuesta = self.pedir(self.recepA, f"?q={folioBuscado}")
+
+        self.assertEqual(respuesta.status_code, 200)
+        folios = [v["folio"] for v in respuesta.data["results"]]
+        self.assertIn(folioBuscado, folios)
