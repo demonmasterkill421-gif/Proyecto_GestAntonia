@@ -1,0 +1,25 @@
+MFA: verificación en dos pasos (TOTP) en el inicio de sesión de la administradora
+
+Agrega un segundo factor con app autenticadora (Google Authenticator, Authy, etc.) al login.
+
+Backend (app «mfa»):
+- Modelo ConfiguracionMFA (secreto TOTP, activado) y CodigoRespaldoMFA (códigos de un solo uso, con hash).
+- API solo para la administradora: estado, configurar (QR), activar (confirma con un código y entrega
+  8 códigos de respaldo), desactivar (pide un código válido).
+- Login en dos pasos: tras la contraseña correcta, si la cuenta tiene MFA el servidor NO entrega los
+  tokens; responde «mfa_requerido» + un token temporal (5 min). /api/mfa/verificar/ cambia ese token
+  + el código de 6 dígitos por los JWT. Límite de 10 intentos/min sobre el código.
+- Comando de rescate: «manage.py mfa_desactivar <correo>» si se pierde el teléfono.
+
+Frontend:
+- Pantalla «Seguridad» en el panel: activar con QR, ver/guardar códigos de respaldo, desactivar.
+- Paso de código de 6 dígitos en el login cuando la cuenta pide segundo factor.
+
+Pruebas: 11 pruebas de la API MFA (alta, código inválido, login en dos pasos, código de respaldo de un
+solo uso, permisos) verdes en PostgreSQL. La suite del módulo (351 pruebas, sin las de DoS que tumban
+la base del entorno) queda OK.
+
+Requiere migración (python manage.py migrate) y pip install -r requirements.txt (pyotp).
+
+Claude-Session: https://claude.ai/code/session_01Aybyh6iKbhonvfVuwfTADF
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

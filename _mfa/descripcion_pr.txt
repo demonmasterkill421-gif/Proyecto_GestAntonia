@@ -1,0 +1,39 @@
+## Verificación en dos pasos (MFA / TOTP)
+
+Agrega un segundo factor con **app autenticadora** (Google Authenticator, Authy, etc.) al inicio de
+sesión de la administradora.
+
+### Flujo
+1. En **Panel → Seguridad**, la administradora activa el MFA: escanea un QR con su app y confirma un
+   código. El sistema entrega **8 códigos de respaldo** de un solo uso (se muestran una sola vez).
+2. Al iniciar sesión, tras la contraseña correcta, si la cuenta tiene MFA el servidor **no entrega los
+   tokens**: responde `mfa_requerido` + un token temporal (5 min). El usuario ingresa el código de 6
+   dígitos y recién ahí se abre la sesión.
+3. Para entrar sin el teléfono se puede usar un código de respaldo (de un solo uso).
+
+### Backend (app `mfa`)
+- `ConfiguracionMFA` (secreto TOTP, activado) y `CodigoRespaldoMFA` (con hash, nunca en texto plano).
+- API protegida solo para la administradora: `estado/`, `configurar/`, `activar/`, `desactivar/`, y
+  `verificar/` (paso 2 del login, sin sesión). Límite de **10 intentos/min** sobre el código.
+- Integración en el login (`usuarios/api.py`): valida la contraseña y recién pide el segundo factor.
+- Rescate: `python manage.py mfa_desactivar <correo>` si se pierde el teléfono y no quedan respaldos.
+
+### Frontend
+- Pantalla **Seguridad** (QR, códigos de respaldo, activar/desactivar) con `qrcode.react`.
+- Paso de código de 6 dígitos en el login (`login.jsx`).
+
+### Pruebas
+- **11 pruebas** de la API MFA verdes en PostgreSQL (alta, código inválido, login en dos pasos, código
+  de respaldo de un solo uso, permisos de administradora).
+- Suite del módulo **351 pruebas OK** en PostgreSQL (sin `test_boleta`, cuyas pruebas de DoS tumban la
+  base del entorno de prueba; no tocan el MFA). Build de frontend OK.
+
+### Al desplegar en el servidor
+1. `pip install -r requirements.txt` (agrega **pyotp**).
+2. `python manage.py migrate` (crea las tablas del MFA). **Requiere migración.**
+3. `npm ci && npm run build`.
+4. Reiniciar Gunicorn.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+Claude-Session: https://claude.ai/code/session_01Aybyh6iKbhonvfVuwfTADF

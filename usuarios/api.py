@@ -5,7 +5,7 @@ from rest_framework.response import Response #Devuelve datos desde una vista (di
 from rest_framework.throttling import ScopedRateThrottle #A4: limita cuántas peticiones se aceptan por minuto
 from rest_framework.views import APIView #Plantilla para armar vistas
 from rest_framework_simplejwt.exceptions import TokenError
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer #Serializer que se encarga del Login, obtener un par de tókens
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenObtainSerializer #Serializer que se encarga del Login, obtener un par de tókens
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView #Atiende la petición desde react y se los envía a serializer y desvuelve la respuesta en diccionario
 
@@ -36,9 +36,21 @@ class LoginSerializer(TokenObtainPairSerializer): #Hereda una plantilla de seria
             raise Throttled(
                 detail="Cuenta bloqueada por 5 intentos fallidos. Intente de nuevo en 15 minutos."
             )
-        data = super().validate(attrs)  # clave incorrecta: responde 401 y usuarios/bloqueo.py suma el fallo
-        data["usuario"] = datos_usuario(self.user) #arma el diccionario con todos los datos del usuario
-        return data
+        # Paso 1: valida la contraseña SIN emitir tokens todavía (clave mala -> 401 y bloqueo.py suma el fallo)
+        TokenObtainSerializer.validate(self, attrs)
+
+        # Si la cuenta tiene verificación en dos pasos (MFA), no se entregan los tokens aún: se pide el código.
+        from mfa import servicio
+        if servicio.mfa_activo(self.user):
+            return {"mfa_requerido": True, "mfa_token": servicio.firmar_token_mfa(self.user)}
+
+        # Sin segundo factor: inicio de sesión normal.
+        refresh = self.get_token(self.user)
+        return {
+            "refresh": str(refresh),
+            "access": str(refresh.access_token),
+            "usuario": datos_usuario(self.user),  # arma el diccionario con todos los datos del usuario
+        }
 
 
 class LoginView(TokenObtainPairView):
