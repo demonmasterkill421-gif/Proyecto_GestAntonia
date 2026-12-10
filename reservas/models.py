@@ -12,6 +12,9 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+# Hasta cuántos días hacia adelante se puede agendar (fechas como el año 2100 son un error de digitación).
+MAX_DIAS_ADELANTE = 365
+
 
 class Cliente(models.Model):
     """Persona que pide la hora. No usa el sistema: la recepcionista la registra."""
@@ -87,8 +90,13 @@ class Reserva(models.Model):
     especialista = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
                                      related_name="reservas_asignadas", limit_choices_to={"rol": "TRAB"})
     servicio = models.ForeignKey("catalogo.Servicio", on_delete=models.PROTECT, related_name="reservas")
+    # Servicios que se hacen seguidos, con la misma especialista (por ejemplo, Manicura + Esmaltado).
+    # «servicio» es el primero; la reserva dura la suma de todos.
+    servicios_adicionales = models.ManyToManyField("catalogo.Servicio", blank=True, through="ServicioAdicional",
+                                                   related_name="reservas_adicionales",
+                                                   verbose_name="servicios adicionales")
     inicio = models.DateTimeField()
-    fin = models.DateTimeField(blank=True, help_text="Se calcula con la duración del servicio.")
+    fin = models.DateTimeField(blank=True, help_text="Se calcula con la duración de los servicios.")
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.AGENDADA)
     motivo_cancelacion = models.CharField("motivo de cancelación", max_length=200, blank=True)
 
@@ -104,9 +112,43 @@ class Reserva(models.Model):
     def ocupa_horario(self):
         return self.estado not in self.LIBERAN_HORARIO
 
+    def adicionales(self):
+        """Servicios adicionales: los que se están por guardar (_adicionales) o los ya guardados."""
+        if hasattr(self, "_adicionales"):
+            return list(self._adicionales)
+        return [x.servicio for x in self.lineas_adicionales.all()] if self.pk else []
+
+    def guardar_adicionales(self, servicios):
+        """Guarda los servicios adicionales en el orden en que se eligieron."""
+        self.lineas_adicionales.all().delete()
+        ServicioAdicional.objects.bulk_create(
+            ServicioAdicional(reserva=self, servicio=s, orden=i) for i, s in enumerate(servicios, start=1))
+
+    def servicios_lista(self):
+        """Todos los servicios de la reserva, en orden: el principal y luego los adicionales."""
+        return [self.servicio] + self.adicionales() if self.servicio_id else self.adicionales()
+
+    @property
+    def servicios_nombre(self):
+        """Para mostrar: «Manicura + Esmaltado permanente»."""
+        return " + ".join(s.nombre for s in self.servicios_lista())
+
+    @property
+    def duracion_total(self):
+        """Minutos que dura la reserva: la suma de todos sus servicios."""
+        return sum(s.duracion for s in self.servicios_lista())
+
     def calcular_fin(self):
-        """La hora de término sale de la duración del servicio (en minutos)."""
-        return self.inicio + timedelta(minutes=self.servicio.duracion)
+        """La hora de término sale de la duración de todos los servicios (en minutos)."""
+        return self.inicio + timedelta(minutes=self.duracion_total)
+
+    def _horario_cambio(self):
+        """¿Es nueva o cambió de hora (reprogramar)? Solo entonces se revisan horario y asistencia,
+        para que un horario creado después no impida cambiar el estado de reservas antiguas."""
+        if self._state.adding or not self.pk:
+            return True
+        anterior = Reserva.objects.filter(pk=self.pk).values("inicio", "fin").first()
+        return anterior is None or anterior["inicio"] != self.inicio or anterior["fin"] != self.fin
 
     def clean(self):
         """Reglas que revisan el admin y los formularios antes de guardar."""
@@ -123,6 +165,35 @@ class Reserva(models.Model):
             if asignados.exists() and not asignados.filter(servicio_id=self.servicio_id).exists():
                 raise ValidationError({"servicio": "La especialista no realiza este servicio. "
                                                    "Asígnaselo en Especialistas si corresponde."})
+        # Servicios adicionales: sin repetir y solo los que realiza la especialista.
+        if self._state.adding and hasattr(self, "_adicionales") and self.servicio_id:
+            ids = [s.pk for s in self._adicionales]
+            if self.servicio_id in ids or len(ids) != len(set(ids)):
+                raise ValidationError({"servicios_adicionales": "Un servicio aparece repetido en la reserva."})
+            asignados = set(EspecialistaServicio.objects.filter(especialista_id=self.especialista_id)
+                            .values_list("servicio_id", flat=True))
+            ajenos = [s.nombre for s in self._adicionales if asignados and s.pk not in asignados]
+            if ajenos:
+                raise ValidationError({"servicios_adicionales":
+                                       f"La especialista no realiza: {', '.join(ajenos)}."})
+        # Fechas posibles: no se agenda ni se reprograma a una hora que ya pasó (se acepta el bloque
+        # de 30 minutos en curso, para atender a quien llega sin hora) ni a más de un año.
+        # _permitir_pasado: solo para cargar los datos de prueba del día, que empiezan a las 10:00.
+        if self.inicio and self._horario_cambio() and not getattr(self, "_permitir_pasado", False):
+            ahora = timezone.localtime()
+            bloque_actual = ahora.replace(minute=0 if ahora.minute < 30 else 30, second=0, microsecond=0)
+            if self.inicio < bloque_actual:
+                raise ValidationError({"inicio": "No se puede agendar en una fecha u hora que ya pasó."})
+            if self.inicio > ahora + timedelta(days=MAX_DIAS_ADELANTE):
+                raise ValidationError({"inicio": "Solo se puede agendar hasta un año hacia adelante."})
+        # Horario de la especialista (inicio, término y desayuno) y su asistencia de hoy.
+        if self.especialista_id and self.inicio and self.fin and self.ocupa_horario and self._horario_cambio():
+            from .horarios import motivo_bloqueo        # import local: horarios usa este modelo
+            # _sin_asistencia: solo para cargar los datos de prueba sin depender de las marcas del día
+            motivo = motivo_bloqueo(self.especialista, self.inicio, self.fin,
+                                    con_asistencia=not getattr(self, "_sin_asistencia", False))
+            if motivo:
+                raise ValidationError({"inicio": motivo})
         # Cero topes: no puede haber otra reserva que ocupe el horario de la misma especialista.
         # Una reserva suspendida, de una clienta que no llegó o en lista de espera no ocupa el horario.
         if self.especialista_id and self.inicio and self.fin and self.ocupa_horario:
@@ -222,3 +293,88 @@ class EspecialistaServicio(models.Model):
 
     def __str__(self):
         return f"{self.especialista} · {self.servicio} ({self.porcentaje_comision} %)"
+
+
+class ServicioAdicional(models.Model):
+    """Servicio adicional de una reserva, con su orden (se hacen seguidos, con la misma especialista)."""
+    reserva = models.ForeignKey(Reserva, on_delete=models.CASCADE, related_name="lineas_adicionales")
+    servicio = models.ForeignKey("catalogo.Servicio", on_delete=models.PROTECT)
+    orden = models.PositiveSmallIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "servicio adicional"
+        verbose_name_plural = "servicios adicionales"
+        ordering = ["orden"]
+        constraints = [models.UniqueConstraint(fields=["reserva", "servicio"], name="servicio_adicional_unico")]
+
+    def __str__(self):
+        return f"{self.reserva} + {self.servicio}"
+
+
+class HorarioEspecialista(models.Model):
+    """Horario de trabajo de una especialista, igual todos los días: inicio, término y desayuno.
+
+    La agenda no deja agendar fuera de ese horario ni durante el desayuno. Si una especialista
+    no tiene horario, se usa el horario de atención del local (como antes).
+    """
+    especialista = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                        related_name="horario", limit_choices_to={"rol": "TRAB"})
+    hora_inicio = models.TimeField("hora de inicio")
+    hora_termino = models.TimeField("hora de término")
+    desayuno_inicio = models.TimeField("inicio del desayuno", null=True, blank=True)
+    desayuno_fin = models.TimeField("fin del desayuno", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "horario de la especialista"
+        verbose_name_plural = "horarios de las especialistas"
+
+    def __str__(self):
+        return f"{self.especialista} · {self.texto}"
+
+    @property
+    def texto(self):
+        t = f"{self.hora_inicio:%H:%M} a {self.hora_termino:%H:%M}"
+        if self.desayuno_inicio and self.desayuno_fin:
+            t += f" · desayuno {self.desayuno_inicio:%H:%M} a {self.desayuno_fin:%H:%M}"
+        return t
+
+    def clean(self):
+        errores = {}
+        if self.hora_inicio and self.hora_termino and self.hora_inicio >= self.hora_termino:
+            errores["hora_termino"] = "La hora de término debe ser posterior a la de inicio."
+        if (self.desayuno_inicio is None) != (self.desayuno_fin is None):
+            errores["desayuno_fin"] = "Indica el inicio y el fin del desayuno, o deja ambos vacíos."
+        elif self.desayuno_inicio and self.desayuno_fin:
+            if self.desayuno_inicio >= self.desayuno_fin:
+                errores["desayuno_fin"] = "El fin del desayuno debe ser posterior a su inicio."
+            elif self.hora_inicio and self.hora_termino and not (
+                    self.hora_inicio <= self.desayuno_inicio and self.desayuno_fin <= self.hora_termino):
+                errores["desayuno_inicio"] = "El desayuno debe quedar dentro del horario de trabajo."
+        if errores:
+            raise ValidationError(errores)
+
+
+
+class AusenciaEspecialista(models.Model):
+    """Día en que la especialista falta (Edson). Bloquea su agenda todo ese día.
+
+    La marcan recepción o la administradora, también por adelantado. Sus reservas de ese día no
+    se borran ni se suspenden solas: quedan en la agenda para avisar a cada clienta por WhatsApp y
+    reprogramarla o suspenderla. Si se marcó por error, se quita y el día vuelve a quedar disponible.
+    """
+    especialista = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ausencias",
+                                     limit_choices_to={"rol": "TRAB"}, verbose_name="especialista")
+    fecha = models.DateField("fecha")
+    motivo = models.CharField("motivo", max_length=200, blank=True, help_text="Ej.: licencia médica, avisó que no viene.")
+    registrada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name="ausencias_registradas", verbose_name="registrada por")
+    creada = models.DateTimeField("registrada el", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "falta de especialista"
+        verbose_name_plural = "faltas de especialistas"
+        ordering = ["-fecha"]
+        constraints = [models.UniqueConstraint(fields=["especialista", "fecha"], name="una_falta_por_dia")]
+
+    def __str__(self):
+        return f"{self.especialista} · falta el {self.fecha:%d/%m/%Y}"

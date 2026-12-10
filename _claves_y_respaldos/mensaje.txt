@@ -1,0 +1,21 @@
+Cambio masivo de contraseñas y respaldos de la base desde el panel
+
+Contraseñas:
+- manage.py rotar_claves: clave aleatoria para cada cuenta (cumple las reglas nuevas, sin palabras de la
+  estética), todo o nada, claves solo en un archivo privado fuera del proyecto y cierre de todas las sesiones.
+- cargar_datos_demo ya no tiene una clave fija en el repositorio público (CLAVE_DEMO del .env o al azar).
+
+Respaldos (app respaldos, solo administradora):
+- Pantalla Respaldos: crear copia ahora, descargar, restaurar la última copia o una de la lista.
+- Restaurar pide la contraseña (con el bloqueo de 5 intentos) y escribir RESTAURAR; antes guarda una copia
+  «antes de restaurar»; pg_restore en una sola transacción; verifica SHA-256 y que la copia sea de la misma
+  versión de migraciones.
+- Copia automática cada 24 h: timer de systemd en deploy_gestantonia.sh (03:15 Chile, Persistent=true),
+  carpeta /opt/gestantonia/respaldos (700). Retención 14 automáticas, 20 manuales, 5 de seguridad.
+- Comandos respaldar y restaurar_respaldo.
+
+Pruebas: 20 nuevas (incluida una restauración real con pg_restore y su deshacer). F-01 se salta en SQLite
+(CI de GitHub), que no admite escrituras simultáneas.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Aybyh6iKbhonvfVuwfTADF

@@ -86,7 +86,7 @@ from django.test.utils import CaptureQueriesContext
 
 from catalogo.models import Producto
 
-from .views import LimiteDescargas
+from rest_framework.throttling import ScopedRateThrottle
 
 
 def setUpModule():
@@ -151,6 +151,6 @@ class CorreccionesDashboardTests(TestCase):
     # ---- Fortalecimiento: límite de descargas ----
     def test_limite_de_descargas_responde_429(self):
         self._venta()
-        with mock.patch.object(LimiteDescargas, "rate", "2/min"):
+        with mock.patch.dict(ScopedRateThrottle.THROTTLE_RATES, {"descargas_reportes": "2/min"}):
             codigos = [self.client.get("/api/reportes/pdf/", self.params).status_code for _ in range(3)]
         self.assertEqual(codigos, [200, 200, 429])

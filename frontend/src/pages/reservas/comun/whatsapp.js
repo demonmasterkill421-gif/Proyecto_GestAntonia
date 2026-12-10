@@ -54,6 +54,13 @@ export const MENSAJES = {
       `Hola ${primerNombre(r.cliente_nombre)}, su cita en ${NEGOCIO} del ${fechaDe(r.inicio)} a las ${horaDe(r.inicio)} ` +
       `quedó suspendida. Si desea agendar otra hora, respóndanos por este medio.`,
   },
+  ausencia: {
+    etiqueta: "Avisar que la especialista no viene",
+    texto: (r) =>
+      `Hola ${primerNombre(r.cliente_nombre)}, le escribimos de ${NEGOCIO}. Su especialista no podrá atenderla ` +
+      `el ${fechaDe(r.inicio)} a las ${horaDe(r.inicio)} (${r.servicio_nombre}). ¿Le acomoda otra hora u otra especialista? ` +
+      `Respóndanos por este medio y se la reagendamos.`,
+  },
   saludo: {
     etiqueta: "WhatsApp",
     texto: (c) => `Hola ${primerNombre(c.nombre ?? c.cliente_nombre)}, le escribimos de ${NEGOCIO}.`,

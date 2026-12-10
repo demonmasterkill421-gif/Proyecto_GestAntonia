@@ -6,9 +6,7 @@ import toast from "react-hot-toast";
 import { Pencil, Trash2 } from "lucide-react";
 import { useAuth } from "../../../auth/AuthContext";
 import { editarCliente, eliminarDatosCliente } from "../../../api/reservas.api";
-
-const CAMPO =
-  "w-full min-h-[44px] rounded-lg border border-gray-300 bg-white px-3 focus:border-[#b5368f] focus:outline-none";
+import { BOTON_PELIGRO, BOTON_PRIMARIO, BOTON_SECUNDARIO, CAMPO, ETIQUETA, TEXTO_ERROR } from "../comun/estilos";
 
 // La API responde { campo: ["mensaje"] } o { detail: "mensaje" }
 const primerMensaje = (valor) => (Array.isArray(valor) ? valor[0] : valor);
@@ -71,30 +69,30 @@ export function GestionCliente({ cliente, onActualizada, onEliminada }) {
   return (
     <div className="mb-4">
       {editando ? (
-        <form onSubmit={guardar} noValidate className="rounded-lg border border-gray-200 bg-white p-4">
-          <h4 className="mb-3 font-semibold text-[#1f1218]">Corregir datos de la clienta</h4>
+        <form onSubmit={guardar} noValidate className="rounded-2xl border border-[#e6b8d4] bg-white p-4">
+          <h4 className="mb-3 text-lg font-bold text-[#1f1218]">Corregir datos de la clienta</h4>
           <div className="mb-3">
-            <label htmlFor="editar-nombre" className="mb-1 block text-sm font-medium text-gray-700">Nombre completo</label>
+            <label htmlFor="editar-nombre" className={ETIQUETA}>Nombre completo</label>
             <input id="editar-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} className={CAMPO} />
-            {errores.nombre && <p className="mt-1 text-sm text-red-700">{primerMensaje(errores.nombre)}</p>}
+            {errores.nombre && <p className={TEXTO_ERROR}>{primerMensaje(errores.nombre)}</p>}
           </div>
           <div className="mb-4">
-            <label htmlFor="editar-telefono" className="mb-1 block text-sm font-medium text-gray-700">Teléfono</label>
-            <input id="editar-telefono" value={telefono} onChange={(e) => setTelefono(e.target.value)} className={CAMPO} />
-            {errores.telefono && <p className="mt-1 text-sm text-red-700">{primerMensaje(errores.telefono)}</p>}
+            <label htmlFor="editar-telefono" className={ETIQUETA}>Teléfono</label>
+            <input id="editar-telefono" type="tel" maxLength={20} value={telefono} onChange={(e) => setTelefono(e.target.value)} className={CAMPO} />
+            {errores.telefono && <p className={TEXTO_ERROR}>{primerMensaje(errores.telefono)}</p>}
           </div>
           <div className="flex flex-wrap gap-3">
             <button
               type="submit"
               disabled={guardando}
-              className="min-h-[44px] rounded-lg bg-[#b5368f] px-5 font-medium text-white hover:bg-[#9c2d7b] disabled:opacity-50"
+              className={BOTON_PRIMARIO}
             >
               {guardando ? "Guardando…" : "Guardar cambios"}
             </button>
             <button
               type="button"
               onClick={() => setEditando(false)}
-              className="min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 hover:bg-gray-50"
+              className={BOTON_SECUNDARIO}
             >
               Cancelar
             </button>
@@ -105,7 +103,7 @@ export function GestionCliente({ cliente, onActualizada, onEliminada }) {
           <button
             type="button"
             onClick={abrirEdicion}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#b5368f] bg-white px-4 font-medium text-[#b5368f] hover:bg-[#f7e3f1]"
+            className={BOTON_SECUNDARIO}
           >
             <Pencil size={18} aria-hidden="true" /> Corregir datos
           </button>
@@ -113,7 +111,7 @@ export function GestionCliente({ cliente, onActualizada, onEliminada }) {
             <button
               type="button"
               onClick={() => setConfirmar(true)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-red-300 bg-white px-4 font-medium text-red-700 hover:bg-red-50"
+              className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-red-300 bg-white px-4 text-base font-semibold text-red-700 transition hover:bg-red-50"
             >
               <Trash2 size={18} aria-hidden="true" /> Eliminar sus datos
             </button>
@@ -124,8 +122,8 @@ export function GestionCliente({ cliente, onActualizada, onEliminada }) {
       {confirmar && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true"
              aria-labelledby="titulo-eliminar">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <h2 id="titulo-eliminar" className="mb-3 text-xl font-bold text-[#1f1218]">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <h2 id="titulo-eliminar" className="mb-3 text-2xl font-bold text-[#1f1218]">
               ¿Eliminar los datos de {cliente.nombre}?
             </h2>
             <p className="mb-2 text-gray-700">
@@ -138,7 +136,7 @@ export function GestionCliente({ cliente, onActualizada, onEliminada }) {
               <button
                 type="button"
                 onClick={() => setConfirmar(false)}
-                className="min-h-[44px] rounded-lg border border-gray-300 px-5 hover:bg-gray-50"
+                className={BOTON_SECUNDARIO}
               >
                 Cancelar
               </button>
@@ -146,7 +144,7 @@ export function GestionCliente({ cliente, onActualizada, onEliminada }) {
                 type="button"
                 onClick={eliminar}
                 disabled={guardando}
-                className="min-h-[44px] rounded-lg bg-red-700 px-5 font-medium text-white hover:bg-red-800 disabled:opacity-50"
+                className={BOTON_PELIGRO}
               >
                 {guardando ? "Eliminando…" : "Sí, eliminar datos"}
               </button>

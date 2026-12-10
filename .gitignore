@@ -25,6 +25,13 @@ Thumbs.db
 # Llaves y respaldos del servidor
 *.pem
 *.dump
+# Copias de seguridad de la base de datos (módulo de respaldos): nunca se suben
+gestantonia_*.sqlite3
 
 # Caché de Django (límite de intentos del login)
 .cache_django/
+
+# Carpeta deploy: respaldos de la base, copias del .env y scripts locales NO se suben.
+# Solo se versiona el script de despliegue (el servidor lo descarga desde main).
+deploy/*
+!deploy/deploy_gestantonia.sh

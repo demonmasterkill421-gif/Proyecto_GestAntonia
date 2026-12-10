@@ -4,7 +4,7 @@ Sigue el patrón de la app ventas (ViewSet + serializer + permisos por rol y por
 Autenticación: JWT (Authorization: Bearer <token> de /api/login/), configurado en settings.REST_FRAMEWORK.
 
 Regla RF-22: la recepcionista solo ve y agenda en su local (user.local); la administradora ve todos
-y puede filtrar con ?local=<id>. La trabajadora no tiene acceso (403).
+y puede filtrar con ?local=<id>. La trabajadora no agenda (403): solo consulta su propio día en mi-agenda/.
 """
 from datetime import date
 
@@ -22,13 +22,15 @@ from catalogo.models import Servicio
 from locales.models import Local
 from usuarios.models import Usuario
 
-from .agenda import armar_agenda
+from .agenda import armar_agenda, armar_mi_agenda
+from .horarios import TEXTOS as TEXTOS_BLOQUEO, ausencia_del_dia, estado_de_hoy
 from .forms_especialistas import reservas_futuras
-from .models import Cliente, Reserva
-from .permissions import EsAdministrador, EsRecepcionista, LecturaRecepcionEscrituraAdmin, MismoLocal
-from .serializers import (CancelarSerializer, ClienteSerializer, EspecialistaSerializer, EstadoSerializer,
+from .models import AusenciaEspecialista, Cliente, Reserva
+from .permissions import EsAdministrador, EsRecepcionista, EsTrabajador, LecturaRecepcionEscrituraAdmin, MismoLocal
+from .serializers import (AusenciaSerializer, CancelarSerializer, ClienteSerializer, EspecialistaSerializer, EstadoSerializer,
                           LocalSerializer, ObservacionSerializer, ReprogramarSerializer, ReservaSerializer, ServicioSerializer,
-                          errores_del_modelo)
+                          MENSAJE_TELEFONO_CON_LETRAS, MENSAJE_TELEFONO_FORMATO, errores_del_modelo,
+                          formas_del_telefono, telefono_con_formato_valido, telefono_tiene_caracteres_invalidos)
 from .views_clientes import normalizar_telefono
 
 _FECHA_HORA = serializers.DateTimeField()
@@ -74,7 +76,13 @@ class AgendaView(APIView):
             "fecha": fecha.isoformat(),
             "local": {"id": local.pk, "nombre": local.nombre},
             "especialistas": [
-                {"id": e.pk, "nombre": e.get_full_name() or e.email, "activa": e.is_active}
+                {"id": e.pk, "nombre": e.get_full_name() or e.email, "activa": e.is_active,
+                 # Horario planificado y, solo si la agenda es de hoy, su asistencia del día
+                 "horario": e._horario_cache.texto if e._horario_cache else None,
+                 "asistencia": estado_de_hoy(e) if fecha == timezone.localdate() else None,
+                 # Falta registrada ese día (su columna queda bloqueada como «Ausente»)
+                 "ausencia": ({"id": e._ausencias_cache[fecha].pk, "motivo": e._ausencias_cache[fecha].motivo}
+                              if fecha in e._ausencias_cache else None)}
                 for e in especialistas
             ],
             "bloques": [
@@ -85,30 +93,100 @@ class AgendaView(APIView):
                     "celdas": [
                         {
                             "especialista": esp.pk,
-                            "estado": "OCUPADO" if r else "LIBRE",
+                            # LIBRE, OCUPADO o BLOQUEADO (desayuno, fuera de horario, en colación, se retiró)
+                            "estado": "OCUPADO" if r else ("BLOQUEADO" if bloqueo else "LIBRE"),
+                            "bloqueo": {"tipo": bloqueo, "texto": TEXTOS_BLOQUEO[bloqueo]} if bloqueo else None,
                             "reserva": None if r is None else {
                                 "id": r.pk,
                                 "cliente_nombre": r.cliente.nombre,
                                 "cliente_telefono": r.cliente.telefono,
                                 "cliente_observacion": r.cliente.observacion,
-                                "servicio_nombre": r.servicio.nombre,
+                                "servicio_nombre": r.servicios_nombre,
                                 "inicio": _FECHA_HORA.to_representation(r.inicio),
                                 "fin": _FECHA_HORA.to_representation(r.fin),
                                 "estado": r.estado,
                                 "estado_nombre": r.get_estado_display(),
                             },
                         }
-                        for esp, r in b["celdas"]
+                        for esp, r, bloqueo in b["celdas"]
                     ],
                 }
                 for b in bloques
             ],
+            # Reservas de especialistas que faltan ese día: hay que avisar a cada clienta y reprogramar o suspender
+            "por_avisar": ReservaSerializer(
+                Reserva.objects.filter(local=local, inicio__date=fecha,
+                                       especialista__in=[e for e in especialistas if fecha in e._ausencias_cache])
+                .exclude(estado__in=Reserva.LIBERAN_HORARIO)
+                .select_related("local", "cliente", "especialista", "servicio")
+                .prefetch_related("lineas_adicionales__servicio").order_by("inicio"),
+                many=True).data,
             # Reservas del día que no ocupan horario (suspendidas, «No llegó» y lista de espera):
             # no van en la grilla porque su horario quedó libre, pero se listan para verlas.
             "sin_horario": ReservaSerializer(
                 Reserva.objects.filter(local=local, inicio__date=fecha, estado__in=Reserva.LIBERAN_HORARIO)
-                .select_related("local", "cliente", "especialista", "servicio"),
+                .select_related("local", "cliente", "especialista", "servicio")
+                .prefetch_related("lineas_adicionales__servicio"),
                 many=True).data,
+        })
+
+
+# ------------------------------------------------------------------ mi agenda (especialista)
+def _hhmm(dt):
+    return timezone.localtime(dt).strftime("%H:%M")
+
+
+class MiAgendaView(APIView):
+    """GET /api/reservas/mi-agenda/?fecha=AAAA-MM-DD → el día de la especialista que inició sesión.
+
+    Solo lectura y solo sus propias reservas. No incluye el teléfono de las clientas: para
+    confirmar o cambiar una reserva está recepción.
+    """
+    permission_classes = [IsAuthenticated, EsTrabajador]
+
+    def get(self, request):
+        fecha = _leer_fecha(request.query_params.get("fecha"), por_defecto=timezone.localdate())
+        yo = request.user
+        reservas, tramos = armar_mi_agenda(yo, fecha)
+        horario = yo._horario_cache
+        return Response({
+            "fecha": fecha.isoformat(),
+            "especialista": {"nombre": yo.get_full_name() or yo.email,
+                             "local": yo.local.nombre if yo.local else None},
+            "horario": horario.texto if horario else None,
+            "asistencia": estado_de_hoy(yo) if fecha == timezone.localdate() else None,
+            "ausencia": {"motivo": ausencia.motivo} if (ausencia := ausencia_del_dia(yo, fecha)) else None,
+            "resumen": {
+                "reservas": len(reservas),
+                "desde": _hhmm(reservas[0].inicio) if reservas else None,
+                "hasta": _hhmm(max(r.fin for r in reservas)) if reservas else None,
+                "minutos": sum(r.duracion_total for r in reservas),
+            },
+            "tramos": [
+                {
+                    "tipo": t["tipo"],              # RESERVA, LIBRE, DESAYUNO, FUERA_HORARIO, EN_COLACION, SE_RETIRO
+                    "texto": "Libre" if t["tipo"] == "LIBRE" else TEXTOS_BLOQUEO.get(t["tipo"], ""),
+                    "inicio": _hhmm(t["inicio"]),
+                    "fin": _hhmm(t["fin"]),
+                    "reserva": None if t["reserva"] is None else {
+                        "id": t["reserva"].pk,
+                        "cliente_nombre": t["reserva"].cliente.nombre,
+                        "cliente_observacion": t["reserva"].cliente.observacion,
+                        "servicio_nombre": t["reserva"].servicios_nombre,
+                        "duracion_total": t["reserva"].duracion_total,
+                        "estado": t["reserva"].estado,
+                        "estado_nombre": t["reserva"].get_estado_display(),
+                    },
+                }
+                for t in tramos
+            ],
+            # Suspendidas, «No llegó» y lista de espera de ese día: su horario quedó libre
+            "sin_horario": [
+                {"hora": _hhmm(r.inicio), "cliente_nombre": r.cliente.nombre,
+                 "servicio_nombre": r.servicios_nombre, "estado": r.estado, "estado_nombre": r.get_estado_display()}
+                for r in Reserva.objects.filter(especialista=yo, inicio__date=fecha, estado__in=Reserva.LIBERAN_HORARIO)
+                .select_related("cliente", "servicio").prefetch_related("lineas_adicionales__servicio").order_by("inicio")
+            ],
         })
 
 
@@ -128,7 +206,8 @@ class ReservaViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "head", "options"]
 
     def get_queryset(self):
-        qs = Reserva.objects.select_related("local", "cliente", "especialista", "servicio")
+        qs = (Reserva.objects.select_related("local", "cliente", "especialista", "servicio")
+              .prefetch_related("lineas_adicionales__servicio"))
         user = self.request.user
         params = self.request.query_params
 
@@ -171,7 +250,8 @@ class ReservaViewSet(viewsets.ModelViewSet):
         try:
             reserva.reprogramar(nuevo_inicio)        # valida topes y estado en el modelo
         except DjangoValidationError as e:
-            return Response(errores_del_modelo(e, reserva.especialista, reserva.servicio, nuevo_inicio),
+            return Response(errores_del_modelo(e, reserva.especialista, reserva.servicio, nuevo_inicio,
+                                               duracion_min=reserva.duracion_total),
                             status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(reserva).data)
 
@@ -217,11 +297,18 @@ class ClienteViewSet(viewsets.ModelViewSet):
     queryset = Cliente.objects.all()
 
     def list(self, request, *args, **kwargs):
+        if telefono_tiene_caracteres_invalidos(request.query_params.get("telefono", "")):
+            return Response({"telefono": [MENSAJE_TELEFONO_CON_LETRAS]}, status=status.HTTP_400_BAD_REQUEST)
         telefono = normalizar_telefono(request.query_params.get("telefono", ""))
         if not telefono:
             return Response({"telefono": "Indique el teléfono a buscar (?telefono=...)."},
                             status=status.HTTP_400_BAD_REQUEST)
-        clientes = Cliente.objects.filter(telefono=telefono)
+        # Un número que no puede existir (incompleto o con dígitos de más) no se busca: se avisa,
+        # en vez de ofrecer registrar una clienta con un teléfono que igual sería rechazado.
+        if len(telefono) > 15 or not telefono_con_formato_valido(telefono):
+            return Response({"telefono": [MENSAJE_TELEFONO_FORMATO]}, status=status.HTTP_400_BAD_REQUEST)
+        # 987654321 encuentra a la clienta guardada como +56987654321 (y al revés).
+        clientes = Cliente.objects.filter(telefono__in=formas_del_telefono(telefono))
         return Response(self.get_serializer(clientes, many=True).data)
 
     @action(detail=True, methods=["post"])
@@ -261,7 +348,8 @@ class ClienteViewSet(viewsets.ModelViewSet):
         """
         cliente = self.get_object()
         reservas = (Reserva.objects.filter(cliente=cliente)
-                    .select_related("local", "cliente", "especialista", "servicio").order_by("-inicio"))
+                    .select_related("local", "cliente", "especialista", "servicio")
+                    .prefetch_related("lineas_adicionales__servicio").order_by("-inicio"))
         if not request.user.es_administrador:
             reservas = reservas.filter(local=request.user.local) if request.user.local_id else reservas.none()
         conteo = {fila["estado"]: fila["total"] for fila in reservas.order_by().values("estado").annotate(total=Count("id"))}
@@ -297,6 +385,45 @@ class LocalViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Local.objects.order_by("nombre")
 
 
+# ------------------------------------------------------------------ faltas de especialistas
+class AusenciaViewSet(viewsets.ModelViewSet):
+    """
+    GET    /api/reservas/ausencias/?fecha=&especialista=   faltas registradas
+    POST   /api/reservas/ausencias/   {"especialista": id, "fecha": "AAAA-MM-DD", "motivo": "..."}
+           → 201 con la falta y "afectadas": sus reservas de ese día, para avisar a las clientas
+    DELETE /api/reservas/ausencias/<id>/   quita la falta (se marcó por error): el día vuelve a quedar libre
+    Recepción solo ve y marca faltas de especialistas de su local; la administradora, de todos.
+    """
+    serializer_class = AusenciaSerializer
+    permission_classes = [IsAuthenticated, EsRecepcionista]
+    http_method_names = ["get", "post", "delete", "head", "options"]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = AusenciaEspecialista.objects.select_related("especialista", "registrada_por")
+        if not user.es_administrador:
+            qs = qs.filter(especialista__local=user.local)
+        params = self.request.query_params
+        if params.get("fecha"):
+            qs = qs.filter(fecha=_leer_fecha(params["fecha"]))
+        if params.get("especialista", "").isdigit():
+            qs = qs.filter(especialista_id=int(params["especialista"]))
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(registrada_por=self.request.user)
+
+    def create(self, request, *args, **kwargs):
+        respuesta = super().create(request, *args, **kwargs)
+        falta = AusenciaEspecialista.objects.get(pk=respuesta.data["id"])
+        afectadas = (Reserva.objects.filter(especialista=falta.especialista, inicio__date=falta.fecha)
+                     .exclude(estado__in=Reserva.LIBERAN_HORARIO)
+                     .select_related("local", "cliente", "especialista", "servicio")
+                     .prefetch_related("lineas_adicionales__servicio").order_by("inicio"))
+        respuesta.data["afectadas"] = ReservaSerializer(afectadas, many=True).data
+        return respuesta
+
+
 # ------------------------------------------------------------------ especialistas
 class EspecialistaViewSet(viewsets.ModelViewSet):
     """
@@ -311,7 +438,7 @@ class EspecialistaViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         qs = (Usuario.objects.filter(rol=Usuario.Rol.TRABAJADOR)
-              .select_related("local")
+              .select_related("local", "horario")
               .prefetch_related("servicios_asignados__servicio")
               .annotate(futuras=Count("reservas_asignadas", filter=Q(
                   reservas_asignadas__inicio__gte=timezone.now()) & ~Q(

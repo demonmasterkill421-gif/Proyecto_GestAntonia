@@ -40,8 +40,11 @@ INSTALLED_APPS = [
     "asistencia.apps.AsistenciaConfig",
     "reservas.apps.ReservasConfig",  # Equipo 4: Reservas
     "reportes.apps.ReportesConfig",  # Panel de control (dashboard)
+    "respaldos.apps.RespaldosConfig",  # Copias de seguridad de la base de datos (panel de la administradora)
+    "mfa.apps.MfaConfig",  # Verificación en dos pasos (TOTP) para el inicio de sesión de la administradora
     # API para el frontend en React (Solución 1)
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",  # cierre de sesión real en el servidor (H-10, ES3)
     "corsheaders",
 ]
 
@@ -70,7 +73,9 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     #login acepta como máximo 5 peticiones por minuto.
-    "DEFAULT_THROTTLE_RATES": {"login": "5/min", "clave_anulacion": "20/hour"},
+    "DEFAULT_THROTTLE_RATES": {"login": "5/min", "clave_anulacion": "20/hour", "instalacion": "5/min",
+                               "mfa": "10/min",  # limita los intentos de código del segundo factor
+                               "descargas_reportes": os.getenv("DJANGO_LIMITE_DESCARGAS", "20/min")},
     # A4: hay un proxy delante (Nginx). Con esto el límite usa la IP real que agrega
     # Nginx y no lo que el navegador escriba en la cabecera X-Forwarded-For
     # (si no, bastaba con cambiar esa cabecera para saltarse el límite).
@@ -91,6 +96,10 @@ CACHES = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(hours=8),
+    # H-10 (pruebas ES3): cada renovación entrega un refresh nuevo y el anterior queda en la lista negra;
+    # al cerrar sesión, /api/logout/ invalida el refresh, así un token copiado deja de servir.
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
 }
 
 ROOT_URLCONF = "gestantonia.urls"
@@ -144,6 +153,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "usuarios.validadores.PalabrasDelNegocioValidator"},  # H-11 (pruebas ES3)
 ]
 
 LOGIN_URL = "usuarios:login"
@@ -181,8 +191,8 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
-    # HSTS: el navegador usará siempre HTTPS con este sitio. Se parte con 1 hora;
-    # cuando el dominio sea definitivo se puede subir a 31536000 (1 año).
-    SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_HSTS_SECONDS", "3600"))
+    # HSTS: el navegador usará siempre HTTPS con este sitio durante 1 año (antes 1 hora; H-03, pruebas ES3).
+    # Se puede bajar con DJANGO_HSTS_SECONDS en el .env mientras se prueba un dominio temporal.
+    SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_HSTS_SECONDS", "31536000"))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

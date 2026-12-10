@@ -30,7 +30,9 @@ import {
   descargarBoleta,
 } from "../api/ventas.api";
 import { guardarBoleta, imprimirBoleta, prepararCarpetaBoletas } from "../utils/boletas";
-import { SUCURSALES, useSucursalId } from "../hooks/useSucursal";
+import { guardarArchivo, prepararCarpeta } from "../utils/carpetas";
+import { CarpetaDestino } from "./CarpetaDestino";
+import { useSucursales, useSucursalId } from "../hooks/useSucursal";
 
 const clp = (n) =>
   new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(n);
@@ -77,6 +79,14 @@ const ESTADOS = {
 // El motivo de la anulación: mínimo y máximo de letras (el servidor exige lo mismo)
 const MOTIVO_MINIMO = 5;
 const MOTIVO_MAXIMO = 500;
+
+// El motivo con el que se anuló una venta; se busca por nombre porque viene del servidor
+const motivoDeAnulacion = (v) => {
+  if (v.estado !== "ANULADA") return "";
+  if (typeof v.motivo_anulacion === "string") return v.motivo_anulacion.trim();
+  const par = Object.entries(v).find(([k, valor]) => /motivo/i.test(k) && typeof valor === "string");
+  return par ? par[1].trim() : "";
+};
 
 // Saca un texto legible del error que devuelve el servidor
 const mensajeError = (err) => {
@@ -142,6 +152,7 @@ function Opciones({ valor, onChange, opciones, deslizable = false }) {
 // rol: "ADMIN" (ve todos los locales, anula y exporta) o "RECEP" (solo su local y solicita anulación).
 // El filtrado por local de la recepcionista lo hace el backend; aquí solo se oculta el filtro.
 export function ListaVentas({ rol }) {
+  const SUCURSALES = useSucursales(); // locales de la base de datos
   const esAdmin = rol === "ADMIN";
 
   const sucursalId = useSucursalId();
@@ -162,6 +173,8 @@ export function ListaVentas({ rol }) {
   const [errorDescarga, setErrorDescarga] = useState("");
   const [exportando, setExportando] = useState(false);
   const [exportandoPdf, setExportandoPdf] = useState(false);
+  const [periodoElegido, setPeriodoElegido] = useState("Hoy"); // último botón de período que se tocó
+  const [periodoPanel, setPeriodoPanel] = useState("Hoy"); // lo mismo, dentro del panel de filtros
 
   // Ventana para anular una venta con la clave de anulación
   const [dialogo, setDialogo] = useState(false); // ventana abierta o cerrada
@@ -244,6 +257,7 @@ export function ListaVentas({ rol }) {
 
   const abrirPanel = () => {
     setBorrador(filtros);
+    setPeriodoPanel(periodoElegido);
     setPanel(true);
   };
   // Quita el foco antes de ocultar el panel, para que el navegador no avise
@@ -253,6 +267,7 @@ export function ListaVentas({ rol }) {
   };
   const aplicar = () => {
     setFiltros(borrador);
+    setPeriodoElegido(periodoPanel);
     cerrarPanel();
   };
   const abrirDescarga = () => {
@@ -265,6 +280,15 @@ export function ListaVentas({ rol }) {
   };
   const cambiarBorrador = (nombre) => (valor) => setBorrador({ ...borrador, [nombre]: valor });
 
+  // ¿Ya existe la clave de anulación? (null mientras se consulta). Si no existe, el botón dice "Crear"
+  const [hayClave, setHayClave] = useState(null);
+  useEffect(() => {
+    if (!esAdmin) return;
+    obtenerEstadoClave()
+      .then((estado) => setHayClave(estado.existe))
+      .catch(() => setHayClave(null));
+  }, [esAdmin]);
+
   // Clave de anulación: abrir el panel (pide el estado al servidor), cerrarlo y guardar
   const abrirPanelClave = () => {
     setClaveNueva("");
@@ -274,7 +298,10 @@ export function ListaVentas({ rol }) {
     setEstadoClave(null);
     setPanelClave(true);
     obtenerEstadoClave()
-      .then(setEstadoClave)
+      .then((estado) => {
+        setEstadoClave(estado);
+        setHayClave(estado.existe);
+      })
       .catch((err) => setErrorClave(mensajeError(err)));
   };
   const cerrarPanelClave = () => {
@@ -295,9 +322,11 @@ export function ListaVentas({ rol }) {
     setGuardandoClave(true);
     setErrorClave("");
     try {
+      const nueva = !estadoClave?.existe;
       const estado = await cambiarClaveAnulacion(claveNueva, claveRepetida);
       setEstadoClave(estado);
-      toast.success("Clave de anulación guardada.");
+      setHayClave(true);
+      toast.success(nueva ? "Clave de anulación creada." : "Clave de anulación cambiada.");
       document.activeElement?.blur();
       setPanelClave(false);
     } catch (err) {
@@ -367,6 +396,7 @@ export function ListaVentas({ rol }) {
   const PERIODOS_RAPIDOS = ["Hoy", "Esta semana", "Este mes"];
   const elegirPeriodo = (nombre) => {
     const a = atajos.find((x) => x.nombre === nombre);
+    setPeriodoElegido(nombre);
     setFiltros((f) => ({ ...f, desde: a.desde, hasta: a.hasta }));
   };
 
@@ -379,7 +409,15 @@ export function ListaVentas({ rol }) {
   ];
 
   // Período que coincide con las fechas aplicadas (para marcar su botón)
-  const periodoRapido = atajos.find((a) => a.desde === filtros.desde && a.hasta === filtros.hasta)?.nombre;
+  // Si dos botones tienen las mismas fechas (el lunes, "Hoy" y "Esta semana"), queda marcado el que se tocó
+  const coincide = (a) => a.desde === filtros.desde && a.hasta === filtros.hasta;
+  const periodoRapido = (atajos.find((a) => a.nombre === periodoElegido && coincide(a)) ?? atajos.find(coincide))
+    ?.nombre;
+
+  // Lo mismo para el panel de filtros: queda marcado el botón que se tocó dentro del panel
+  const coincideBorrador = (a) => a.desde === borrador.desde && a.hasta === borrador.hasta;
+  const periodoDelPanel = (atajos.find((a) => a.nombre === periodoPanel && coincideBorrador(a)) ?? atajos.find(coincideBorrador))
+    ?.nombre;
 
   const nombreItem = Object.fromEntries([...servicios, ...productos].map((i) => [i.id, i.nombre]));
   // El nombre viene desde la API en cada detalle (trabajador_nombre)
@@ -387,6 +425,9 @@ export function ListaVentas({ rol }) {
   const nombreLocal = (id) => SUCURSALES.find((s) => String(s.id) === String(id))?.nombre ?? `Local #${id}`;
   const trabajadorasDe = (v) =>
     [...new Set(v.detalles.filter((d) => d.trabajador).map((d) => nombreTrabajadora(d)))];
+  // Una línea de texto por ítem de la venta; en «Otro» sale el nombre que se escribió
+  const lineasDe = (v) =>
+    v.detalles.map((d) => `${d.cantidad} x ${d.nombre_manual || (nombreItem[d.item] ?? `Ítem #${d.item}`)}`);
   const estadoDe = (v) => ESTADOS[v.estado] ?? { texto: v.estado, clase: "bg-gray-200 text-gray-600" };
 
   const rangoValido = !filtros.desde || !filtros.hasta || filtros.desde <= filtros.hasta;
@@ -430,15 +471,12 @@ export function ListaVentas({ rol }) {
     setErrorDescarga("");
     setExportando(true);
     try {
+      // Carpeta "Reportes Ventas" (si ya se eligió); se pide antes de esperar al servidor
+      const carpeta = await prepararCarpeta("ventas", { elegirSiFalta: false });
       const archivo = await exportarVentas(filtradas.map((v) => v.id));
-      const url = URL.createObjectURL(archivo);
-      const enlace = document.createElement("a");
-      enlace.href = url;
-      enlace.download = `ventas_${hoy()}.xlsx`;
-      document.body.appendChild(enlace);
-      enlace.click();
-      enlace.remove();
-      URL.revokeObjectURL(url);
+      const nombre = `ANTONIA_ventas_${hoy()}.xlsx`;
+      const donde = await guardarArchivo(archivo, nombre, carpeta);
+      toast.success(donde === "carpeta" ? `Guardado en «Reportes Ventas»: ${nombre}` : `Descargado: ${nombre}`);
       cerrarDescarga();
     } catch {
       setErrorDescarga("No se pudo descargar. Intenta de nuevo.");
@@ -453,12 +491,14 @@ export function ListaVentas({ rol }) {
     setErrorDescarga("");
     setExportandoPdf(true);
     try {
+      const carpeta = await prepararCarpeta("ventas", { elegirSiFalta: false });
       const { generarPdfVentas } = await import("../utils/ventasPdf");
-      await generarPdfVentas({
+      const { blob, nombre } = await generarPdfVentas({
         ventas: filtradas,
         esAdmin,
         nombreLocal,
         trabajadorasDe,
+        lineasDe,
         periodo:
           !filtros.desde && !filtros.hasta
             ? "todo el historial"
@@ -467,6 +507,8 @@ export function ListaVentas({ rol }) {
         total,
         logo,
       });
+      const donde = await guardarArchivo(blob, nombre, carpeta);
+      toast.success(donde === "carpeta" ? `Guardado en «Reportes Ventas»: ${nombre}` : `Descargado: ${nombre}`);
       cerrarDescarga();
     } catch (err) {
       console.error(err);
@@ -482,13 +524,14 @@ export function ListaVentas({ rol }) {
     if (boletaEnCurso) return;
     setBoletaEnCurso(v.id);
     try {
-      const carpeta = accion === "guardar" ? await prepararCarpetaBoletas() : null;
+      // Usa la carpeta elegida en Registrar venta; si no hay, la boleta se descarga
+      const carpeta = accion === "guardar" ? await prepararCarpetaBoletas({ elegirSiFalta: false }) : null;
       const { blob, nombre } = await descargarBoleta(v.id);
       if (accion === "imprimir") {
         imprimirBoleta(blob);
       } else {
         const donde = await guardarBoleta(blob, nombre, carpeta);
-        toast.success(donde === "carpeta" ? "Boleta guardada en «Boletas Ventas»" : "Boleta descargada");
+        toast.success(donde === "carpeta" ? "Boleta guardada en la carpeta de boletas" : "Boleta descargada");
       }
     } catch (err) {
       const sinDetalle = err?.response?.data instanceof Blob;
@@ -544,6 +587,16 @@ export function ListaVentas({ rol }) {
         <div className="py-3">
           <p className="text-base text-[#9c2d7b]">Descripción</p>
           <p className="break-words text-base text-[#1f1218]">{v.descripcion}</p>
+        </div>
+      )}
+
+      {motivoDeAnulacion(v) && (
+        <div className="py-3">
+          <p className="flex items-center gap-2 text-base text-[#9c2d7b]">
+            <Ban size={18} className="shrink-0" />
+            Motivo de la anulación
+          </p>
+          <p className="break-words text-base font-semibold text-[#1f1218]">{motivoDeAnulacion(v)}</p>
         </div>
       )}
 
@@ -606,12 +659,16 @@ export function ListaVentas({ rol }) {
             type="button"
             onClick={abrirPanelClave}
             aria-haspopup="dialog"
-            aria-label="Cambiar clave de anulación"
-            title="Cambiar clave de anulación"
-            className="flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#b5368f] bg-white px-3 text-base font-semibold text-[#b5368f] hover:bg-[#fbeef6] sm:px-5"
+            aria-label={hayClave === false ? "Crear clave de anulación" : "Cambiar clave de anulación"}
+            title={hayClave === false ? "Crear clave de anulación" : "Cambiar clave de anulación"}
+            className={`flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#b5368f] px-3 text-base font-semibold sm:px-5 ${
+              hayClave === false
+                ? "bg-[#b5368f] text-white hover:bg-[#9c2d7b]"
+                : "bg-white text-[#b5368f] hover:bg-[#fbeef6]"
+            }`}
           >
             <Key size={20} />
-            <span className="hidden sm:inline">Cambiar clave de anulación</span>
+            <span className="hidden sm:inline">{hayClave === false ? "Crear clave de anulación" : "Cambiar clave de anulación"}</span>
           </button>
         )}
         {/* Solo la administradora descarga. En celular solo se ve el ícono */}
@@ -632,6 +689,17 @@ export function ListaVentas({ rol }) {
       </div>
 
       {error && <p className="px-4 pb-3 text-base font-medium text-[#b5368f] sm:px-6">{error}</p>}
+
+      {esAdmin && hayClave === false && (
+        <div role="status" className="mx-4 mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-base text-amber-900 sm:mx-6">
+          <Key size={20} className="shrink-0" />
+          <span className="min-w-0 flex-1">Aún no hay clave de anulación: mientras no la crees, nadie podrá anular ventas.</span>
+          <button type="button" onClick={abrirPanelClave}
+            className="h-10 cursor-pointer rounded-lg bg-[#b5368f] px-4 font-semibold text-white hover:bg-[#9c2d7b]">
+            Crear clave
+          </button>
+        </div>
+      )}
 
       {/* Buscador + botón de filtros */}
       <div className="flex gap-3 px-4 pb-3 sm:px-6">
@@ -887,9 +955,10 @@ export function ListaVentas({ rol }) {
               <label className={etiqueta}>Período</label>
               <div className="mb-3">
                 <Opciones
-                  valor={atajos.find((a) => a.desde === borrador.desde && a.hasta === borrador.hasta)?.nombre}
+                  valor={periodoDelPanel}
                   onChange={(nombre) => {
                     const a = atajos.find((x) => x.nombre === nombre);
+                    setPeriodoPanel(nombre);
                     setBorrador({ ...borrador, desde: a.desde, hasta: a.hasta });
                   }}
                   opciones={atajos.map((a) => [a.nombre, a.nombre])}
@@ -959,7 +1028,10 @@ export function ListaVentas({ rol }) {
           <div className="flex items-center justify-between gap-3 border-t border-[#f0cfe3] px-6 py-4">
             <button
               type="button"
-              onClick={() => setBorrador(porDefecto())}
+              onClick={() => {
+                setBorrador(porDefecto());
+                setPeriodoPanel("Hoy");
+              }}
               className="cursor-pointer text-base font-semibold text-[#b5368f] hover:underline"
             >
               Restablecer filtros
@@ -1036,6 +1108,7 @@ export function ListaVentas({ rol }) {
               </button>
 
               {errorDescarga && <p className="text-base font-medium text-[#b5368f]">{errorDescarga}</p>}
+              <CarpetaDestino tipo="ventas" />
             </div>
           </div>
         </div>
@@ -1066,7 +1139,9 @@ export function ListaVentas({ rol }) {
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f7e3f1] text-[#b5368f]">
                 <Key size={22} />
               </span>
-              <h3 className="text-2xl font-bold text-[#1f1218]">Clave de anulación</h3>
+              <h3 className="text-2xl font-bold text-[#1f1218]">
+                {estadoClave && !estadoClave.existe ? "Crear clave de anulación" : "Clave de anulación"}
+              </h3>
               <button
                 type="button"
                 onClick={cerrarPanelClave}
@@ -1083,7 +1158,7 @@ export function ListaVentas({ rol }) {
                 {estadoClave === null
                   ? "Cargando..."
                   : !estadoClave.existe
-                    ? "Aún no hay una clave. Mientras no la crees, nadie podrá anular ventas."
+                    ? "Aún no hay una clave. Créala aquí: mientras no exista, nadie podrá anular ventas."
                     : `Última actualización: ${fechaCorta(estadoClave.fecha_actualizacion)}${
                         estadoClave.actualizada_por ? ` · por ${estadoClave.actualizada_por}` : ""
                       }`}
@@ -1117,7 +1192,7 @@ export function ListaVentas({ rol }) {
                     aria-label={verClaveNueva ? "Ocultar clave" : "Mostrar clave"}
                     className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[#b5368f]"
                   >
-                    {verClaveNueva ? <EyeOff size={20} /> : <Eye size={20} />}
+                    {verClaveNueva ? <Eye size={20} /> : <EyeOff size={20} />}
                   </button>
                 </div>
               </div>
@@ -1159,7 +1234,7 @@ export function ListaVentas({ rol }) {
                 disabled={guardandoClave || claveNueva.length < CLAVE_MINIMO || !claveRepetida}
                 className="h-12 cursor-pointer rounded-lg bg-[#b5368f] px-6 text-base font-semibold text-white shadow-md shadow-[#b5368f]/30 hover:bg-[#9c2d7b] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {guardandoClave ? "Guardando..." : "Guardar clave"}
+                {guardandoClave ? "Guardando..." : estadoClave && !estadoClave.existe ? "Crear clave" : "Guardar clave"}
               </button>
             </div>
           </div>
@@ -1261,7 +1336,7 @@ export function ListaVentas({ rol }) {
                       aria-label={verClave ? "Ocultar clave" : "Mostrar clave"}
                       className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[#b5368f]"
                     >
-                      {verClave ? <EyeOff size={20} /> : <Eye size={20} />}
+                      {verClave ? <Eye size={20} /> : <EyeOff size={20} />}
                     </button>
                   </div>
                 </div>

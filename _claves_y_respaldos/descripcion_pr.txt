@@ -1,0 +1,19 @@
+## Qué cambia
+
+**Contraseñas**
+- Nuevo comando `rotar_claves`: cambia la clave de todas las cuentas por claves aleatorias que cumplen las reglas nuevas (sin palabras de la estética). Es todo o nada, deja las claves solo en un archivo privado fuera del proyecto y cierra todas las sesiones abiertas.
+- `cargar_datos_demo` ya no tiene una clave fija en el repositorio público.
+
+**Respaldos de la base de datos** (pantalla nueva «Respaldos», solo administradora)
+- Crear una copia ahora, descargarla, restaurar la última copia o cualquiera de la lista.
+- Para restaurar se pide la contraseña (con el bloqueo de 5 intentos) y escribir RESTAURAR. Antes se guarda una copia «antes de restaurar» para poder deshacerlo. La restauración va en una sola transacción y se rechaza si el archivo fue alterado o si es de otra versión de la base.
+- Copia automática cada 24 horas con un timer de systemd que agrega `deploy_gestantonia.sh` (03:15, hora de Chile; si el servidor estaba apagado, la copia se hace al encender).
+
+**Arreglo de CI**: la prueba F-01 (ventas simultáneas) se salta en SQLite, que no admite escrituras a la vez.
+
+## Cómo probar
+- `python manage.py test respaldos usuarios` (con PostgreSQL corre también la restauración real).
+- Después de aceptar: `sudo bash deploy_gestantonia.sh` en el servidor (sin migraciones nuevas) y `sudo systemctl list-timers gestantonia-respaldo`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Claude-Session: https://claude.ai/code/session_01Aybyh6iKbhonvfVuwfTADF

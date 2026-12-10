@@ -6,7 +6,6 @@ import {
   UserCheck,
   ShoppingBag,
   Users,
-  BadgeDollarSign,
   Store,
   ChartColumn,
   CircleUser,
@@ -15,6 +14,9 @@ import {
   X,
   Package,
   Tags,
+  UserCog,
+  DatabaseBackup,
+  ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { INICIO_POR_ROL } from "../config/roles";
@@ -23,16 +25,20 @@ import { SelectorSucursal } from "./SelectorSucursal";
 // Cada opción, su ícono y qué roles la ven
 const MENU = [
   { ruta: "/agenda", etiqueta: "Agenda", icono: CalendarDays, roles: ["ADMIN", "RECEP"] },
+  { ruta: "/especialista/agenda", etiqueta: "Mi agenda", icono: CalendarDays, roles: ["TRAB"] },
   { ruta: "/admin/asistencia", etiqueta: "Asistencia", icono: UserCheck, roles: ["ADMIN"] },
   { ruta: "/recepcionista/asistencia", etiqueta: "Asistencia", icono: UserCheck, roles: ["RECEP"] },
   { ruta: "/recepcionista/ventas", etiqueta: "Ventas", icono: ShoppingBag, roles: ["RECEP"] },
   { ruta: "/especialistas", etiqueta: "Especialistas", icono: Users, roles: ["ADMIN"] },
-  { ruta: "/admin/comisiones", etiqueta: "Comisiones", icono: BadgeDollarSign, roles: ["ADMIN"] },
   { ruta: "/admin/locales", etiqueta: "Locales", icono: Store, roles: ["ADMIN"] },
   { ruta: "/admin/ventas", etiqueta: "Ventas", icono: ShoppingBag, roles: ["ADMIN"] },
   { ruta: "/admin/reportes", etiqueta: "Reportes", icono: ChartColumn, roles: ["ADMIN"] },
   { ruta: "/admin/inventario", etiqueta: "Inventario", icono: Package, roles: ["ADMIN"],},
   { ruta: "/admin/precios", etiqueta: "Precios", icono: Tags, roles: ["ADMIN"] },
+  { ruta: "/admin/usuarios", etiqueta: "Usuarios", icono: UserCog, roles: ["ADMIN"] },
+  { ruta: "/admin/respaldos", etiqueta: "Respaldos", icono: DatabaseBackup, roles: ["ADMIN"] },
+  { ruta: "/admin/seguridad", etiqueta: "Seguridad", icono: ShieldCheck, roles: ["ADMIN"] },
+  { ruta: "/recepcionista/seguridad", etiqueta: "Seguridad", icono: ShieldCheck, roles: ["RECEP"] },
 ];
 
 const ETIQUETA_ROL = { ADMIN: "Propietaria", RECEP: "Recepcionista", TRAB: "Especialista" };

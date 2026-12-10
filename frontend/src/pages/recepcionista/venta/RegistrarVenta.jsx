@@ -9,6 +9,7 @@ import { SeccionPlegable } from "../../../components/SeccionPlegable";
 import { useTitulo } from "../../../hooks/useTitulo";
 import { descargarBoleta, registrarVenta } from "../../../api/ventas.api";
 import { carpetaActual, guardarBoleta, imprimirBoleta, prepararCarpetaBoletas, soportaCarpeta } from "../../../utils/boletas";
+import { CarpetaDestino } from "../../../components/CarpetaDestino";
 
 const clp = (n) =>
   new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(n);
@@ -48,7 +49,6 @@ export function RegistrarVenta() {
   // Venta recién registrada: { folio, total, boleta: Blob | null, guardada: "carpeta" | "descarga" | null }
   const [registrada, setRegistrada] = useState(null);
   const [carpeta, setCarpeta] = useState(null); // nombre de la carpeta de boletas, para mostrarlo
-  useEffect(() => { carpetaActual().then(setCarpeta); }, []);
   const botonVolver = useRef(null);
 
 
@@ -128,7 +128,8 @@ export function RegistrarVenta() {
 
     // La carpeta "Boletas Ventas" se prepara ANTES de hablar con el servidor: el navegador solo
     // muestra su ventana de permiso en respuesta directa al clic. Sin carpeta, la boleta se descarga.
-    const carpetaBoletas = await prepararCarpetaBoletas();
+    // Sin carpeta elegida no se abre ninguna ventana aquí (no interrumpe la venta): la boleta se descarga.
+    const carpetaBoletas = await prepararCarpetaBoletas({ elegirSiFalta: false });
 
 
       //Objeto de registro de venta
@@ -181,14 +182,6 @@ export function RegistrarVenta() {
     setEnviando(false);
   };
 
-  const cambiarCarpeta = async () => {
-    const elegida = await prepararCarpetaBoletas({ cambiar: true });
-    if (elegida) {
-      const nombre = await carpetaActual();
-      setCarpeta(nombre);
-      toast.success(`Las boletas se guardarán en ${nombre}`);
-    }
-  };
 
 
 
@@ -449,17 +442,7 @@ export function RegistrarVenta() {
                 Confirmar venta
               </button>
             </div>
-            {soportaCarpeta() && (
-              <p className="mt-4 flex flex-wrap items-center gap-x-2 text-sm text-gray-600">
-                <FolderOpen size={16} className="shrink-0 text-[#b5368f]" />
-                {carpeta ? <>Boletas en «{carpeta}»</> : <>Al confirmar podrás elegir dónde crear la carpeta «Boletas Ventas»</>}
-                {carpeta && (
-                  <button type="button" onClick={cambiarCarpeta} className="cursor-pointer font-semibold text-[#b5368f] underline">
-                    Cambiar
-                  </button>
-                )}
-              </p>
-            )}
+            <CarpetaDestino tipo="boletas" onCambio={setCarpeta} className="mt-4" />
           </section>
         </div>
       </div>
@@ -542,6 +525,7 @@ export function RegistrarVenta() {
           </div>
         </div>
       </div>
+
       {/* Venta registrada: imprimir la boleta, otra venta o ver la lista */}
       {registrada && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4">
@@ -560,7 +544,10 @@ export function RegistrarVenta() {
               </p>
             )}
             {registrada.guardada === "descarga" && (
-              <p className="mt-3 text-base text-gray-600">La boleta se descargó en la carpeta de descargas.</p>
+              <p className="mt-3 text-base text-gray-600">
+                La boleta se descargó en la carpeta de descargas.
+                {soportaCarpeta() && !carpeta && <> Para que se guarden solas en «Boletas Ventas», usa <b>Elegir carpeta</b> antes de confirmar.</>}
+              </p>
             )}
             <div className="mt-6 grid gap-3">
               {registrada.boleta && (

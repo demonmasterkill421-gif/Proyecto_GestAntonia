@@ -17,10 +17,15 @@ import { AsistenciaAdmin } from './pages/administrador/asistencia/AsistenciaAdmi
 import { Inventario } from "./pages/administrador/inventario/Inventario";
 import { RegistrarProducto } from "./pages/administrador/inventario/RegistrarProducto";
 import { Precios } from "./pages/administrador/precios/Precios";
+import { Usuarios } from "./pages/administrador/usuarios/Usuarios";
+import { Respaldos } from "./pages/administrador/respaldos/Respaldos";
+import { SeguridadMfa } from "./pages/administrador/seguridad/SeguridadMfa";
+import { Instalacion } from "./pages/Instalacion";
 
 //RESERVAS (Equipo 4)
 import { Especialistas } from './pages/reservas/especialistas/Especialistas'
 import { FormEspecialista } from './pages/reservas/especialistas/FormEspecialista'
+import { MiAgenda } from './pages/reservas/mi-agenda/MiAgenda'
 import Agenda from './pages/reservas/agenda/Agenda'
 import BuscarCliente from './pages/reservas/clientes/BuscarCliente'
 import { NuevaReserva } from './pages/reservas/reserva/NuevaReserva'
@@ -61,6 +66,7 @@ function App() {
           {/* LOGIN GLOBAL*/}
 
           <Route path='/' element={<Navigate to="/login"/>}/> {/* No se ingresa a la ruta raíz, en su caso, la lleva a login automáticamente*/}
+          <Route path='/instalacion' element={<Instalacion />} /> {/* Primera administradora (base sin usuarios) */}
           <Route path='/login' element={<Login />} /> {/* Renderización de la página Login*/}
 
 
@@ -75,6 +81,9 @@ function App() {
             <Route path="/admin/inventario" element={<Inventario />}/>
             <Route path="/admin/inventario/registrar" element={<RegistrarProducto />}/>
             <Route path="/admin/precios" element={<Precios />}/>
+            <Route path="/admin/usuarios" element={<Usuarios />}/>
+            <Route path="/admin/respaldos" element={<Respaldos />}/>
+            <Route path="/admin/seguridad" element={<SeguridadMfa />}/>
             {/* Reservas (Equipo 4) · 3.8c: especialistas por local */}
             <Route path='/especialistas' element={<Especialistas/>} />
             <Route path='/especialistas/nueva' element={<FormEspecialista/>} />
@@ -88,11 +97,13 @@ function App() {
             <Route path='/recepcionista/registrar-venta' element={< RegistrarVenta/>} />
             <Route path='/recepcionista/ventas' element={<VentasRecepcionista/>} />
             <Route path='/recepcionista/asistencia' element={<AsistenciaRecepcionista/>} />
+            <Route path='/recepcionista/seguridad' element={<SeguridadMfa />}/>
           </Route>
 
           {/* 3. TRABAJADOR: solo entra el rol TRAB */}
           <Route element={<RutaPrivada roles={["TRAB"]} />}>
             <Route path='/especialista/inicio' element={<MainTrabajador/>} />
+            <Route path='/especialista/agenda' element={<MiAgenda/>} /> {/* Reservas (Equipo 4): su propio día, solo lectura */}
           </Route>
 
           {/* 4. RESERVAS (Equipo 4): ADMIN y RECEP · 3.8a Cristian */}

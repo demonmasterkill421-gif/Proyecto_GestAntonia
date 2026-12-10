@@ -5,7 +5,7 @@ const api = axios.create({
 });
 
 // En estas rutas un 401 no significa "token vencido" (por ejemplo, un login con la clave mal)
-const RUTAS_SIN_RENOVAR = ["/api/login/", "/api/token/refresh/"];
+const RUTAS_SIN_RENOVAR = ["/api/login/", "/api/token/refresh/", "/api/mfa/verificar/"];
 
 api.interceptors.request.use((config) => {
   const token = sessionStorage.getItem("token");

@@ -290,7 +290,9 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: 295px;
+  /* Alto mínimo (no fijo): con nombres de servicio largos o con el zoom del navegador la tarjeta crece
+     en vez de que la lista se monte sobre el título (arreglo pedido tras las pruebas de la ES3). */
+  min-height: 295px;
   padding: 20px 21px;
 
   border: 1px solid #edc5df;
@@ -309,6 +311,7 @@
 /* Encabezado de los gráficos */
 .ga-reports .chart-heading {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 15px;
   min-width: 0;
@@ -451,9 +454,10 @@
 
 .ga-reports .services-list {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 0 auto; /* ocupa su alto real: la tarjeta crece si hay nombres largos */
   flex-direction: column;
-  justify-content: center;
+  /* "safe": si la lista no cabe, se alinea arriba en vez de salirse por encima del encabezado */
+  justify-content: safe center;
 
   min-height: 0;
   gap: 20px;
@@ -693,7 +697,7 @@
 @media (max-width: 940px) {
   .ga-reports .charts-grid { grid-template-columns: 1fr; }
   .ga-reports .service-title { flex-basis: 160px; }
-  .ga-reports .report-panel { height: 255px; }
+  .ga-reports .report-panel { min-height: 255px; }
 }
 @media (max-width: 767px) {
   .ga-reports { margin: -32px -32px; }
@@ -744,3 +748,35 @@
 .ga-reports .commission-detail .num { text-align: right; white-space: nowrap; }
 .ga-reports .commission-note { margin: 8px 8px 0; font-size: 12px; color: #6b5f68; }
 .ga-reports .base-flag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 4px; background: #eceaec; color: #5f5560; font-size: 11px; }
+
+/* Celulares: cada trabajadora es una tarjeta con etiquetas, sin tener que deslizar la tabla (H-07, pruebas ES3) */
+@media (max-width: 640px) {
+  .ga-reports .workers-table { min-width: 0; }
+  .ga-reports .workers-table > thead { display: none; }
+  .ga-reports .workers-table,
+  .ga-reports .workers-table > tbody,
+  .ga-reports .workers-table tr.worker-row,
+  .ga-reports .workers-table tr.worker-row > td,
+  .ga-reports .workers-table tr.commission-detail,
+  .ga-reports .workers-table tr.commission-detail > td { display: block; width: 100%; }
+  .ga-reports .workers-table tr.worker-row { padding: 12px 14px 8px; border-bottom: 1px solid #f0dbe8; }
+  .ga-reports .workers-table tr.worker-row > td { display: flex; justify-content: space-between; align-items: center;
+    gap: 12px; padding: 4px 0; border: 0; white-space: normal; text-align: right; }
+  .ga-reports .workers-table tr.worker-row > td::before { content: attr(data-label); font-weight: 700; color: #b02a85; text-align: left; }
+  .ga-reports .workers-table tr.worker-row > td.worker-name { padding-bottom: 8px; text-align: left; }
+  .ga-reports .workers-table tr.worker-row > td.worker-name::before { content: none; }
+  .ga-reports .workers-table tr.commission-detail > td { padding: 8px 14px 12px; border-bottom: 1px solid #f0dbe8; }
+  .ga-reports .commission-detail table thead { display: none; }
+  .ga-reports .commission-detail table,
+  .ga-reports .commission-detail table tbody,
+  .ga-reports .commission-detail table tr,
+  .ga-reports .commission-detail table td { display: block; width: 100%; }
+  .ga-reports .commission-detail table tr { padding: 6px 0; border-bottom: 1px solid #f3dbe9; }
+  .ga-reports .commission-detail td td { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; border: 0;
+    text-align: right; white-space: normal; }
+  .ga-reports .commission-detail td td::before { content: attr(data-label); font-weight: 600; color: #9c2d7b; text-align: left; }
+  .ga-reports .commission-note { margin: 8px 0 0; white-space: normal; }
+}
+
+/* Carpeta donde se guardan los reportes (debajo de los filtros) */
+.ga-reports .report-folder { flex: 1 1 100%; margin: 4px 0 0; }

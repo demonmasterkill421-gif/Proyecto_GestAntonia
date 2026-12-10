@@ -8,8 +8,10 @@ from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import UserRateThrottle
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+
+from . import cache
 
 from .datos import ErrorReporte, construir_reporte, leer_parametros
 
@@ -18,14 +20,6 @@ from .datos import porcentaje_variacion  # noqa: F401
 
 logger = logging.getLogger(__name__)
 MENSAJE_ERROR = "No se pudo generar el reporte. Intenta nuevamente en unos minutos."
-
-
-class LimiteDescargas(UserRateThrottle):
-    """Ítem 2 (H02): generar un Excel o un PDF es la operación más pesada del módulo. Una persona
-    no descarga 20 archivos por minuto; un script o un ataque sí, y saturaría el servidor.
-    La tasa se define aquí para no modificar settings.py (archivo compartido del equipo)."""
-    scope = "reportes_descarga"
-    rate = "20/min"
 
 
 class _BaseReporte(APIView):
@@ -41,20 +35,19 @@ class _BaseReporte(APIView):
         except ErrorReporte as e:
             return Response({"detail": e.mensaje}, status=e.codigo)
 
-    def _generar(self, funcion, *args, **kwargs):
+    def _generar(self, funcion):
         """Ítem 2: un fallo inesperado responde siempre con el mismo formato JSON ({"detail": ...}),
         sin mostrar detalles internos, y queda registrado en el log del servidor para revisarlo."""
         try:
-            return funcion(*args, **kwargs)
+            return funcion()
         except Exception:
             logger.exception("Error al generar el reporte")
             return Response({"detail": MENSAJE_ERROR}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-def _nombre_archivo(reporte, extension):
-    local = "".join(c if c.isalnum() else "_" for c in reporte["sucursal"]["name"]).strip("_")
-    periodo = reporte["periodo"]
-    return f"Reporte_{local}_{periodo['desde']}_al_{periodo['hasta']}.{extension}"
+def _nombre_archivo(local, desde, hasta, extension):
+    nombre = "".join(c if c.isalnum() else "_" for c in local.nombre).strip("_")
+    return f"Reporte_{nombre}_{desde.isoformat()}_al_{hasta.isoformat()}.{extension}"
 
 
 class ResumenReportesView(_BaseReporte):
@@ -64,13 +57,20 @@ class ResumenReportesView(_BaseReporte):
         datos = self._preparar(request)
         if isinstance(datos, Response):
             return datos
-        reporte = self._generar(construir_reporte, *datos)
+        local, desde, hasta = datos
+        reporte = self._generar(lambda: cache.obtener("resumen", local, desde, hasta, lambda: construir_reporte(*datos)))
         return reporte if isinstance(reporte, Response) else Response(reporte)
 
 
-class ExcelReportesView(_BaseReporte):
+class _BaseDescarga(_BaseReporte):
+    # Generar un Excel o PDF ocupa un worker ~1 s: se limita a 20 descargas por minuto por usuaria
+    # para que una ráfaga (o un abuso) no deje sin servicio al resto (H-06, prueba de pico de la ES3).
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "descargas_reportes"
+
+
+class ExcelReportesView(_BaseDescarga):
     """GET /api/reportes/excel/?... · libro de Excel (.xlsx) con hojas de análisis y gráficos."""
-    throttle_classes = [LimiteDescargas]
 
     def get(self, request):
         datos = self._preparar(request)
@@ -78,23 +78,21 @@ class ExcelReportesView(_BaseReporte):
             return datos
         from .excel import construir_excel_reporte
 
-        reporte = self._generar(construir_reporte, *datos, con_detalle=True)
-        if isinstance(reporte, Response):
-            return reporte
-        archivo = self._generar(construir_excel_reporte, reporte)
+        local, desde, hasta = datos
+        archivo = self._generar(lambda: cache.obtener(
+            "excel", local, desde, hasta, lambda: construir_excel_reporte(construir_reporte(*datos, con_detalle=True))))
         if isinstance(archivo, Response):
             return archivo
         respuesta = HttpResponse(
             archivo,
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
-        respuesta["Content-Disposition"] = f'attachment; filename="{_nombre_archivo(reporte, "xlsx")}"'
+        respuesta["Content-Disposition"] = f'attachment; filename="{_nombre_archivo(local, desde, hasta, "xlsx")}"'
         return respuesta
 
 
-class PdfReportesView(_BaseReporte):
+class PdfReportesView(_BaseDescarga):
     """GET /api/reportes/pdf/?... · el mismo reporte en PDF, listo para imprimir o enviar."""
-    throttle_classes = [LimiteDescargas]
 
     def get(self, request):
         datos = self._preparar(request)
@@ -102,12 +100,11 @@ class PdfReportesView(_BaseReporte):
             return datos
         from .pdf import construir_pdf_reporte
 
-        reporte = self._generar(construir_reporte, *datos)
-        if isinstance(reporte, Response):
-            return reporte
-        archivo = self._generar(construir_pdf_reporte, reporte)
+        local, desde, hasta = datos
+        archivo = self._generar(lambda: cache.obtener("pdf", local, desde, hasta, lambda: construir_pdf_reporte(
+            cache.obtener("resumen", local, desde, hasta, lambda: construir_reporte(*datos)))))
         if isinstance(archivo, Response):
             return archivo
         respuesta = HttpResponse(archivo, content_type="application/pdf")
-        respuesta["Content-Disposition"] = f'attachment; filename="{_nombre_archivo(reporte, "pdf")}"'
+        respuesta["Content-Disposition"] = f'attachment; filename="{_nombre_archivo(local, desde, hasta, "pdf")}"'
         return respuesta
