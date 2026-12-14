@@ -17,6 +17,8 @@ export const cambiarEstado = (id, estado, motivo = "") => api.post(`${R}/reserva
 
 // Clientes
 export const buscarCliente = (telefono) => api.get(`${R}/clientes/`, { params: { telefono } });
+// Pantalla Clientes: por nombre (parecido, sin tildes) o parte del teléfono. Mínimo 3 letras o 4 dígitos.
+export const buscarClientes = (q) => api.get(`${R}/clientes/buscar/`, { params: { q } });
 export const obtenerCliente = (id) => api.get(`${R}/clientes/${id}/`);
 export const crearCliente = (datos) => api.post(`${R}/clientes/`, datos);
 export const editarCliente = (id, datos) => api.patch(`${R}/clientes/${id}/`, datos);

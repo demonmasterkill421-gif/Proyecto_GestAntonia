@@ -29,6 +29,7 @@ import { FormEspecialista } from './pages/reservas/especialistas/FormEspecialist
 import { MiAgenda } from './pages/reservas/mi-agenda/MiAgenda'
 import Agenda from './pages/reservas/agenda/Agenda'
 import BuscarCliente from './pages/reservas/clientes/BuscarCliente'
+import Clientes from './pages/reservas/clientes/Clientes'
 import { NuevaReserva } from './pages/reservas/reserva/NuevaReserva'
 import { DetalleReserva } from './pages/reservas/reserva/DetalleReserva'
 
@@ -112,6 +113,7 @@ function App() {
           <Route element={<RutaPrivada roles={["ADMIN", "RECEP"]} />}>
             <Route path='/agenda' element={<Agenda/>} />
             <Route path='/agenda/clientes' element={<BuscarCliente/>} />
+            <Route path='/clientes' element={<Clientes/>} /> {/* Pantalla Clientes: buscar, histórico y datos */}
             <Route path='/agenda/nueva' element={<NuevaReserva/>} />
             <Route path='/agenda/reservas/:id' element={<DetalleReserva/>} />
           </Route>

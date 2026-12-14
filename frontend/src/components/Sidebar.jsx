@@ -18,6 +18,7 @@ import {
   DatabaseBackup,
   ShieldCheck,
   BadgeDollarSign,
+  Contact,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { INICIO_POR_ROL } from "../config/roles";
@@ -26,6 +27,7 @@ import { SelectorSucursal } from "./SelectorSucursal";
 // Cada opción, su ícono y qué roles la ven
 const MENU = [
   { ruta: "/agenda", etiqueta: "Agenda", icono: CalendarDays, roles: ["ADMIN", "RECEP"] },
+  { ruta: "/clientes", etiqueta: "Clientes", icono: Contact, roles: ["ADMIN", "RECEP"] },
   { ruta: "/especialista/agenda", etiqueta: "Mi agenda", icono: CalendarDays, roles: ["TRAB"] },
   { ruta: "/admin/asistencia", etiqueta: "Asistencia", icono: UserCheck, roles: ["ADMIN"] },
   { ruta: "/recepcionista/asistencia", etiqueta: "Asistencia", icono: UserCheck, roles: ["RECEP"] },
