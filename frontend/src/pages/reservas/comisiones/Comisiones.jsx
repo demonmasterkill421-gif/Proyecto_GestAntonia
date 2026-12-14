@@ -2,7 +2,7 @@
 // Los montos vienen de /api/reservas/comisiones/, que usa el % guardado en cada venta confirmada:
 // son exactamente los mismos que muestra Reportes.
 import { Fragment, useEffect, useState } from "react";
-import { BadgeDollarSign, ChevronDown, ChevronUp, Download, TriangleAlert } from "lucide-react";
+import { BadgeDollarSign, ChevronDown, ChevronUp, Download, Search, TriangleAlert } from "lucide-react";
 import { Sidebar } from "../../../components/Sidebar";
 import { useTitulo } from "../../../hooks/useTitulo";
 import { leerSucursalId, useSucursales } from "../../../hooks/useSucursal";
@@ -13,6 +13,8 @@ import {
   PILDORA_INACTIVA, SECCION, SUBTITULO_PAGINA, TITULO_PAGINA,
 } from "../comun/estilos";
 
+// Para buscar sin importar mayúsculas ni tildes ("rocio" encuentra "Rocío"), igual que en Especialistas
+const normalizar = (texto) => String(texto ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const clp = (n) => `$${Number(n ?? 0).toLocaleString("es-CL")}`;
 const fechaCorta = (iso) =>
   new Date(iso).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -53,6 +55,7 @@ export function Comisiones() {
   const [error, setError] = useState("");
   const [abiertas, setAbiertas] = useState(() => new Set());   // especialistas con el detalle desplegado
   const [descargando, setDescargando] = useState(false);
+  const [busqueda, setBusqueda] = useState("");          // filtra la tabla por nombre, sin pedir nada al servidor
 
   const periodo = modo === "mes" ? rangoDelMes(mes) : rango;
   const filtros = { desde: periodo.desde, hasta: periodo.hasta, local: local || undefined };
@@ -95,6 +98,8 @@ export function Comisiones() {
   };
 
   const especialistas = datos?.especialistas ?? [];
+  const texto = normalizar(busqueda.trim());
+  const visibles = texto ? especialistas.filter((e) => normalizar(e.nombre).includes(texto)) : especialistas;
   const nombreLocal = local ? sucursales.find((s) => String(s.id) === local)?.nombre ?? "" : "Todas las sucursales";
 
   return (
@@ -175,6 +180,27 @@ export function Comisiones() {
             Prueba con otro mes o con todas las sucursales.
           </p>
         ) : (
+          <>
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div className="w-full md:max-w-sm">
+              <label htmlFor="buscar-comision" className={ETIQUETA}>Buscar especialista</label>
+              <div className="relative">
+                <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9c2d7b]" />
+                <input id="buscar-comision" type="search" value={busqueda} onChange={(ev) => setBusqueda(ev.target.value)}
+                       placeholder="Nombre o apellido" className={`${CAMPO} pl-10`} />
+              </div>
+            </div>
+            {texto && (
+              <p className="text-base font-medium text-[#9c2d7b]" aria-live="polite">
+                Mostrando {visibles.length} de {especialistas.length} especialistas
+              </p>
+            )}
+          </div>
+          {visibles.length === 0 ? (
+            <p className="rounded-2xl border border-[#e6b8d4] bg-white p-5 text-base text-[#9c2d7b]">
+              Ninguna especialista coincide con «{busqueda.trim()}» en este período.
+            </p>
+          ) : (
           <div className="overflow-x-auto rounded-2xl border border-[#e6b8d4] bg-white shadow-sm shadow-[#b5368f]/10">
             <table className="w-full text-left">
               <thead className={ENCABEZADO_TABLA}>
@@ -188,7 +214,7 @@ export function Comisiones() {
                 </tr>
               </thead>
               <tbody>
-                {especialistas.map((e) => {
+                {visibles.map((e) => {
                   const abierta = abiertas.has(e.id);
                   return (
                     <Fragment key={e.id}>
@@ -227,7 +253,10 @@ export function Comisiones() {
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-[#e6b8d4] bg-[#f7e3f1] font-bold text-[#1f1218]">
-                  <td className="px-4 py-3">Total general</td>
+                  <td className="px-4 py-3">
+                    Total general
+                    {texto && <span className="block text-sm font-medium text-[#9c2d7b]">de todo el período, no solo la búsqueda</span>}
+                  </td>
                   <td className="hidden px-4 py-3 md:table-cell" />
                   <td className="hidden px-4 py-3 text-right md:table-cell">{datos.total.servicios}</td>
                   <td className="hidden px-4 py-3 text-right md:table-cell">{clp(datos.total.ventas)}</td>
@@ -237,6 +266,8 @@ export function Comisiones() {
               </tfoot>
             </table>
           </div>
+          )}
+          </>
         )}
       </section>
     </Sidebar>
@@ -254,7 +285,12 @@ function DetalleEspecialista({ especialista }) {
           de la especialista porque el servicio no tenía un % asignado en Especialistas.
         </p>
       )}
-      <ul className="space-y-2">
+      <p className="mb-2 text-sm font-medium text-[#9c2d7b]">
+        {especialista.detalle.length} {especialista.detalle.length === 1 ? "línea" : "líneas"} en el período
+      </p>
+      {/* Alto máximo con su propia barra: una especialista con muchas líneas no empuja al resto de la tabla */}
+      <ul className="max-h-96 space-y-2 overflow-y-auto pr-1" tabIndex={0}
+          aria-label={`Detalle de comisiones de ${especialista.nombre}`}>
         {especialista.detalle.map((d, i) => (
           <li key={`${d.folio}-${i}`}
               className="grid gap-1 rounded-xl border border-[#e6b8d4] bg-white px-3 py-2 text-sm sm:grid-cols-[1.4fr_1fr_auto_auto_auto] sm:items-center sm:gap-4">
