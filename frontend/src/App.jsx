@@ -24,6 +24,7 @@ import { Instalacion } from "./pages/Instalacion";
 
 //RESERVAS (Equipo 4)
 import { Especialistas } from './pages/reservas/especialistas/Especialistas'
+import { Comisiones } from './pages/reservas/comisiones/Comisiones'
 import { FormEspecialista } from './pages/reservas/especialistas/FormEspecialista'
 import { MiAgenda } from './pages/reservas/mi-agenda/MiAgenda'
 import Agenda from './pages/reservas/agenda/Agenda'
@@ -88,6 +89,7 @@ function App() {
             <Route path='/especialistas' element={<Especialistas/>} />
             <Route path='/especialistas/nueva' element={<FormEspecialista/>} />
             <Route path='/especialistas/:id/editar' element={<FormEspecialista/>} />
+            <Route path='/admin/comisiones' element={<Comisiones/>} /> {/* P-07 · Comisiones (Reservas, Equipo 4) */}
           </Route>
 
 

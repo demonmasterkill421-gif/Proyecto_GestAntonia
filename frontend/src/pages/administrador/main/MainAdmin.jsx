@@ -15,6 +15,7 @@ import {
   UserCog,
   DatabaseBackup,
   ShieldCheck,
+  BadgeDollarSign,
 } from "lucide-react";
 
 export function MainAdmin() {
@@ -43,8 +44,9 @@ export function MainAdmin() {
           icono={UserCheck}
         />
 
-        {/* Agenda y Especialistas (módulo de Reservas, Equipo 4). La tarjeta «Comisiones» se quitó:
-            las comisiones las calcula Ventas con el % de cada servicio definido en Especialistas. */}
+        {/* Agenda, Especialistas y Comisiones (módulo de Reservas, Equipo 4). Comisiones se había quitado el 01/12
+            porque la pantalla aún no existía; ahora está (P-07) y muestra lo que Ventas guarda en cada venta
+            confirmada con el % de cada servicio definido en Especialistas. */}
         <PanelAtajo
           titulo="Agenda"
           descripcion="Las citas y horas agendadas"
@@ -59,6 +61,14 @@ export function MainAdmin() {
           boton="Ver especialistas"
           ruta="/especialistas"
           icono={Users}
+        />
+
+        <PanelAtajo
+          titulo="Comisiones"
+          descripcion="Lo que gana cada especialista según sus servicios realizados"
+          boton="Ver comisiones"
+          ruta="/admin/comisiones"
+          icono={BadgeDollarSign}
         />
 
         <PanelAtajo
