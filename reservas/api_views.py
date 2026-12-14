@@ -16,6 +16,7 @@ from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from catalogo.models import Servicio
@@ -281,6 +282,13 @@ class ReservaViewSet(viewsets.ModelViewSet):
 
 
 # ------------------------------------------------------------------ clientes
+class LimiteConsultasClientes(UserRateThrottle):
+    """Tope de consultas de clientas por usuaria. Una recepcionista real busca unas pocas por minuto;
+    el tope impide recorrer la base completa con un script (por id o con muchas búsquedas), ley 19.628."""
+    scope = "clientes"
+    rate = "120/min"
+
+
 class ClienteViewSet(viewsets.ModelViewSet):
     """
     GET  /api/reservas/clientes/?telefono=+56 9 ...   busca por teléfono (se normaliza igual que en Django)
@@ -296,6 +304,7 @@ class ClienteViewSet(viewsets.ModelViewSet):
     """
     serializer_class = ClienteSerializer
     permission_classes = [IsAuthenticated, EsRecepcionista]
+    throttle_classes = [LimiteConsultasClientes]
     http_method_names = ["get", "post", "patch", "head", "options"]
     queryset = Cliente.objects.all()
 

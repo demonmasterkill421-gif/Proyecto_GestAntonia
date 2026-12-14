@@ -17,6 +17,7 @@ from .models import Cliente
 LIMITE = 15          # coincidencias como máximo por búsqueda
 MIN_LETRAS = 3       # "ana" sí; "a" no (evita recorrer la base letra por letra)
 MIN_DIGITOS = 4      # al menos 4 dígitos del teléfono
+MAX_LARGO = 60       # nadie escribe más que esto; evita búsquedas gigantes que solo gastan CPU
 PARECIDO = 0.8       # 0..1: qué tan parecida debe ser una palabra para contar como error de tipeo
 
 
@@ -54,6 +55,8 @@ def _puntaje(nombre, buscado):
 def buscar_clientes(q):
     """Devuelve (lista de Cliente, total de coincidencias) o lanza ValueError con el mensaje para la recepcionista."""
     q = (q or "").strip()
+    if len(q) > MAX_LARGO:
+        raise ValueError(f"La búsqueda puede tener hasta {MAX_LARGO} caracteres.")
     if es_busqueda_de_telefono(q):
         digitos = re.sub(r"\D", "", q)
         if len(digitos) < MIN_DIGITOS:

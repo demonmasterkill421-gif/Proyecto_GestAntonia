@@ -57,6 +57,7 @@ class BuscarClientesTests(APITestCase):
         self.assertEqual(self.buscar("").status_code, 400)
         self.assertEqual(self.buscar("va").status_code, 400)
         self.assertEqual(self.buscar("123").status_code, 400)
+        self.assertEqual(self.buscar("a" * 61).status_code, 400)
         for i in range(20):
             Cliente.objects.create(nombre=f"Camila Prueba {chr(65 + i)}", telefono=f"+5697000{i:04d}", consentimiento=True)
         r = self.buscar("camila")
@@ -68,3 +69,11 @@ class BuscarClientesTests(APITestCase):
         c.eliminar_datos(self.admin)
         self.assertEqual(self.nombres("rocio"), [])
         self.assertEqual(self.nombres("datos eliminados"), [])
+
+    def test_texto_malicioso_no_hace_nada(self):
+        antes = Cliente.objects.count()
+        for q in ["' OR 1=1 --", "vale'; DROP TABLE reservas_cliente; --", "%%%%", "<script>alert(1)</script>"]:
+            r = self.buscar(q)
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.data["resultados"], [])
+        self.assertEqual(Cliente.objects.count(), antes)
