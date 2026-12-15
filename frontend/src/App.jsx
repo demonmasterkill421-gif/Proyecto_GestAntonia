@@ -24,10 +24,12 @@ import { Instalacion } from "./pages/Instalacion";
 
 //RESERVAS (Equipo 4)
 import { Especialistas } from './pages/reservas/especialistas/Especialistas'
+import { Comisiones } from './pages/reservas/comisiones/Comisiones'
 import { FormEspecialista } from './pages/reservas/especialistas/FormEspecialista'
 import { MiAgenda } from './pages/reservas/mi-agenda/MiAgenda'
 import Agenda from './pages/reservas/agenda/Agenda'
 import BuscarCliente from './pages/reservas/clientes/BuscarCliente'
+import Clientes from './pages/reservas/clientes/Clientes'
 import { NuevaReserva } from './pages/reservas/reserva/NuevaReserva'
 import { DetalleReserva } from './pages/reservas/reserva/DetalleReserva'
 
@@ -88,6 +90,7 @@ function App() {
             <Route path='/especialistas' element={<Especialistas/>} />
             <Route path='/especialistas/nueva' element={<FormEspecialista/>} />
             <Route path='/especialistas/:id/editar' element={<FormEspecialista/>} />
+            <Route path='/admin/comisiones' element={<Comisiones/>} /> {/* P-07 · Comisiones (Reservas, Equipo 4) */}
           </Route>
 
 
@@ -110,6 +113,7 @@ function App() {
           <Route element={<RutaPrivada roles={["ADMIN", "RECEP"]} />}>
             <Route path='/agenda' element={<Agenda/>} />
             <Route path='/agenda/clientes' element={<BuscarCliente/>} />
+            <Route path='/clientes' element={<Clientes/>} /> {/* Pantalla Clientes: buscar, histórico y datos */}
             <Route path='/agenda/nueva' element={<NuevaReserva/>} />
             <Route path='/agenda/reservas/:id' element={<DetalleReserva/>} />
           </Route>
