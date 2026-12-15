@@ -1,6 +1,8 @@
+// Tabla de trabajadores: conserva el desglose y añade consulta individual bajo demanda.
 import { Fragment, useState } from 'react';
-import { ChevronRight, UsersRound } from 'lucide-react';
+import { ChevronRight, UsersRound, Eye } from 'lucide-react';
 import { formatoCLP } from '../services/reportesApi.js';
+import ModalTrabajador from './ModalTrabajador.jsx';
 
 const CLASE_ESTADO = { Inactiva: 'is-inactive', 'En otro local': 'is-other' };
 
@@ -23,15 +25,16 @@ function DetalleComision({ detalle }) {
           </tr>
         </thead>
         <tbody>
+          {/* Cada detalle ya viene agrupado por trabajadora, servicio y porcentaje. */}
           {detalle.map((d) => (
-            <tr key={`${d.servicio}-${d.porcentaje}`}>
+            <tr key={`${d.servicio}-${d.porcentaje}-${d.porServicio}`}>
               <td data-label="Servicio">{d.servicio}</td>
               <td className="num" data-label="Cantidad">{d.cantidad}</td>
               <td className="num" data-label="Ventas">{formatoCLP(d.ventas)}</td>
               <td className="num" data-label="% comisión">
                 <span>
                   {d.porcentajeTexto}
-                  {!d.porServicio && <span className="base-flag" title="Ese servicio no tiene un % propio: se usó su comisión base">base</span>}
+                {!d.porServicio && <span className="base-flag" title="Ese servicio no tiene un % propio: se usó su comisión base">base</span>}
                 </span>
               </td>
               <td className="num" data-label="Comisión">{formatoCLP(d.comision)}</td>
@@ -49,8 +52,10 @@ function DetalleComision({ detalle }) {
   );
 }
 
-export default function TablaTrabajadores({ trabajadores }) {
+export default function TablaTrabajadores({ trabajadores, filtros }) {
+  // Guarda el ID abierto; null significa ninguna fila abierta.
   const [abierta, setAbierta] = useState(null);
+  const [seleccionado, setSeleccionado] = useState(null);
 
   return (
     <section className="workers-section" aria-labelledby="workers-heading">
@@ -72,12 +77,13 @@ export default function TablaTrabajadores({ trabajadores }) {
                 <th >Horas trabajadas</th>
                 <th >Comisión</th>
                 <th >Estado</th>
+                <th>Acciones</th>
               </tr>
             </thead>
             <tbody>
+              {/* Fragment agrupa la fila principal y su detalle sin agregar un div a la tabla. */}
               {trabajadores.length ? trabajadores.map((w) => (
                 <Fragment key={w.id ?? w.nombre}>
-                  {/* data-label: en celulares cada fila se muestra como tarjeta con su etiqueta (H-07, ES3) */}
                   <tr className="worker-row">
                     <td className="worker-name">
                       <button
@@ -97,20 +103,23 @@ export default function TablaTrabajadores({ trabajadores }) {
                     <td data-label="Horas trabajadas">{w.horas} h</td>
                     <td data-label="Comisión">{formatoCLP(w.comision)}</td>
                     <td data-label="Estado"><span className={`worker-status ${CLASE_ESTADO[w.estado] ?? ''}`}>{w.estado}</span></td>
+                    <td data-label="Acciones"><button type="button" className="ga-worker-detail" onClick={() => setSeleccionado(w)}><Eye size={15} /> Detalle</button></td>
                   </tr>
+                  {/* Solo se renderiza el detalle si coincide el ID abierto. */}
                   {abierta === w.id && (
                     <tr className="commission-detail">
-                      <td colSpan="7">
+                      <td colSpan="8">
                         <DetalleComision detalle={w.detalleComision} />
                       </td>
                     </tr>
                   )}
                 </Fragment>
-              )) : <tr><td colSpan="7" className="empty-row">No hay trabajadores registrados para la selección actual.</td></tr>}
+              )) : <tr><td colSpan="8" className="empty-row">No hay trabajadores registrados para la selección actual.</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
+      {seleccionado && <ModalTrabajador key={`${seleccionado.id}-${filtros.sucursal}-${filtros.desde}-${filtros.hasta}`} trabajador={seleccionado} filtros={filtros} cerrar={() => setSeleccionado(null)} />}
     </section>
   );
 }

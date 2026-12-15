@@ -1,0 +1,53 @@
+/* Estilos aislados: conservan reportes.css y las mejoras móviles existentes. */
+.ga-reports .report-panel.ga-income-panel { height:auto; min-height:340px; }
+.ga-reports .ga-income-chart { --ga-plot-height:175px; min-width:0; margin-top:14px; color:#645b70; }
+.ga-reports .ga-income-legend { display:flex; gap:7px; align-items:center; font-size:11px; margin-bottom:8px; }
+.ga-reports .ga-income-legend>span { width:11px; height:11px; border-radius:3px; background:#b5368f; }
+.ga-reports .ga-income-layout { display:flex; align-items:flex-start; min-width:0; gap:7px; }
+.ga-reports .ga-income-axis { position:relative; flex:0 0 auto; width:clamp(68px, 8vw, 98px); height:var(--ga-plot-height); margin-top:24px; font-size:10px; text-align:right; }
+.ga-reports .ga-income-axis>span { position:absolute; right:0; transform:translateY(-50%); white-space:nowrap; }
+.ga-reports .ga-income-scroll { overflow-x:auto; min-width:0; flex:1; padding-top:24px; padding-bottom:6px; scrollbar-color:#d7a2c7 #fcf0f7; }
+.ga-reports .ga-income-plot { position:relative; display:grid; width:100%; min-width:max-content; }
+.ga-reports .ga-income-gridlines { position:absolute; inset:0 0 auto; height:var(--ga-plot-height); pointer-events:none; }
+.ga-reports .ga-income-gridlines>span { position:absolute; left:0; right:0; border-top:1px dashed #e5d6e1; }
+.ga-reports .ga-income-gridlines>span:last-child { border-top-style:solid; }
+.ga-reports .ga-income-day { min-width:88px; text-align:center; position:relative; }
+.ga-reports .ga-income-track { height:var(--ga-plot-height); position:relative; }
+.ga-reports .ga-income-bar { position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:32px; background:#b5368f; border-radius:4px 4px 0 0; }
+.ga-reports .ga-income-value { position:absolute; left:50%; transform:translateX(-50%); font-weight:700; color:#6e2555; white-space:nowrap; margin-bottom:4px; font-size:10px; }
+.ga-reports .ga-income-date { display:block; font-size:11px; padding:6px 0 0; }
+.ga-reports .ga-income-note { font-size:11px; color:#645b70; line-height:1.45; margin:9px 0 0; }
+.ga-reports .ga-chart-empty { text-align:center; padding:30px 0; color:#645b70; }
+.ga-reports .ga-worker-detail,.ga-reports .ga-modal-export,.ga-reports .ga-modal-close { display:inline-flex; align-items:center; justify-content:center; gap:7px; border:1px solid #d88dbd; border-radius:8px; padding:8px 12px; background:#fff7fc; color:#9d2679; font-size:13px; font-weight:700; cursor:pointer; }
+.ga-reports .ga-worker-detail:hover { background:#f8e4f1; }
+.ga-reports .workers-table { min-width:920px; }
+.ga-reports dialog.ga-worker-modal { position:fixed; inset:0; margin:auto; padding:0; width:min(820px,calc(100vw - 24px)); max-width:calc(100vw - 24px); max-height:calc(100dvh - 24px); border:1px solid #edc5df; border-radius:16px; color:#261c2a; background:white; box-shadow:0 20px 80px #30132940; overflow:hidden; }
+.ga-reports dialog.ga-worker-modal[open] { display:flex; flex-direction:column; }
+.ga-reports dialog.ga-worker-modal::backdrop { background:rgba(40,21,34,.5); }
+.ga-reports .ga-modal-header,.ga-reports .ga-modal-footer { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:16px 22px; flex:none; }
+.ga-reports .ga-modal-header { border-bottom:1px solid #efd6e6; }
+.ga-reports .ga-modal-header h2 { margin:0; color:#a92b80; font-size:20px; font-weight:750; }
+.ga-reports .ga-modal-header p,.ga-reports .ga-worker-profile p { margin:3px 0; color:#69596a; font-size:13px; }
+.ga-reports .ga-modal-close { border:none; background:transparent; padding:5px; }
+.ga-reports .ga-modal-body { padding:20px 22px; overflow-y:auto; min-height:0; min-width:0; overscroll-behavior:contain; }
+.ga-reports .ga-worker-profile { display:flex; align-items:center; gap:12px; }
+.ga-reports .ga-worker-avatar { display:grid; place-items:center; width:54px; height:54px; flex:none; background:#fce6f1; color:#a92b80; border-radius:50%; font-weight:750; font-size:19px; }
+.ga-reports .ga-worker-profile h3 { margin:0; font-size:18px; }
+.ga-reports .ga-modal-period { background:#fcf0f7; padding:10px 12px; border-radius:8px; font-size:13px; margin:14px 0; }
+.ga-reports .ga-modal-tabs { display:flex; gap:6px; background:#fbf0f7; border-radius:9px; padding:5px; margin-bottom:16px; }
+.ga-reports .ga-modal-tabs button { flex:1; background:transparent; border:0; border-radius:6px; padding:9px 4px; color:#765067; font-weight:650; font-size:13px; }
+.ga-reports .ga-modal-tabs button[aria-pressed="true"] { background:#fff; color:#a92b80; box-shadow:0 1px 5px #4c1a3a15; }
+.ga-reports .ga-modal-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:20px; }
+.ga-reports .ga-modal-kpis article { border:1px solid #efd6e6; border-radius:9px; padding:13px; min-width:0; }
+.ga-reports .ga-modal-kpis span { display:block; font-size:12px; color:#69596a; }
+.ga-reports .ga-modal-kpis strong { display:block; margin-top:5px; font-size:clamp(15px,2.2vw,21px); overflow-wrap:anywhere; }
+.ga-reports .ga-modal-body h3 { font-weight:700; font-size:16px; margin:12px 0 8px; }
+.ga-reports .ga-modal-table-wrap { max-width:100%; overflow:auto; border:1px solid #efd6e6; border-radius:9px; }
+.ga-reports .ga-modal-table { border-collapse:collapse; min-width:520px; width:100%; text-align:left; font-size:12px; }
+.ga-reports .ga-modal-table th,.ga-reports .ga-modal-table td { padding:10px; border-bottom:1px solid #f1dce9; }
+.ga-reports .ga-modal-table thead,.ga-reports .ga-modal-table tfoot { background:#fbf0f7; color:#9d2679; }
+.ga-reports .ga-modal-error { color:#a32145; padding:14px; background:#fff2f5; border-radius:8px; }
+.ga-reports .ga-modal-footer { border-top:1px solid #efd6e6; justify-content:flex-end; }
+.ga-reports .ga-modal-export { background:#b5368f; color:white; border-color:#b5368f; }
+@media(max-width:640px) { .ga-reports .workers-table { min-width:0; } }
+@media(max-width:580px) { .ga-reports .ga-modal-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .ga-reports .ga-modal-header,.ga-reports .ga-modal-footer,.ga-reports .ga-modal-body { padding:13px; } .ga-reports .ga-income-chart { --ga-plot-height:155px; } }
