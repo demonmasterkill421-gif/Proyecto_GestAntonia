@@ -1,3 +1,4 @@
+// ESTUDIO: pantalla principal. Controla filtros, consulta API y distribuye los datos.
 import toast from 'react-hot-toast';
 import { useEffect, useState } from 'react';
 import { FileSpreadsheet, FileText } from 'lucide-react';
@@ -7,6 +8,7 @@ import TablaTrabajadores from './components/TablaTrabajadores.jsx';
 import { descargarReporte, formatoCLP, formatoFecha, mensajeDeDescarga, obtenerReporte } from './services/reportesApi.js';
 import { CarpetaDestino } from '../../../components/CarpetaDestino.jsx';
 
+// Convierte una fecha LOCAL a YYYY-MM-DD, formato que entiende la API.
 function fechaISOLocal(fecha) {
   const year = fecha.getFullYear();
   const mes = String(fecha.getMonth() + 1).padStart(2, '0');
@@ -14,6 +16,7 @@ function fechaISOLocal(fecha) {
   return `${year}-${mes}-${dia}`;
 }
 
+// Fechas iniciales: primer día del mes hasta hoy.
 function rangoInicial() {
   const hoy = new Date();
   return {
@@ -23,18 +26,22 @@ function rangoInicial() {
 }
 
 export default function Reportes({ selectedSucursal }) {
+  // useState conserva valores. Los setters provocan un nuevo render.
   const [rango] = useState(rangoInicial);
   const [desde, setDesde] = useState(rango.desde);
   const [hasta, setHasta] = useState(rango.hasta);
+  // Los filtros escritos pueden ser distintos de los que realmente se consultaron.
   const [aplicado, setAplicado] = useState({ desde: rango.desde, hasta: rango.hasta, sucursal: selectedSucursal });
   const [reporte, setReporte] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
 
+  // Cuando cambia el local del encabezado, conserva las fechas aplicadas y cambia el ID.
   useEffect(() => {
     setAplicado((actual) => ({ ...actual, sucursal: selectedSucursal }));
   }, [selectedSucursal]);
 
+  // Cada cambio en aplicado dispara una solicitud HTTP al backend.
   useEffect(() => {
     let activo = true;
     setCargando(true);
@@ -46,9 +53,11 @@ export default function Reportes({ selectedSucursal }) {
         if (activo) setError(err.response?.data?.detail || 'No se pudo consultar el reporte en Django. Verifica que esté encendido.');
       })
       .finally(() => { if (activo) setCargando(false); });
+    // Ignora respuestas antiguas al cambiar filtros o desmontar; no cancela el HTTP.
     return () => { activo = false; };
   }, [aplicado]);
 
+  // Validaciones del formulario antes de pedir datos (Django también valida).
   function aplicarFiltros(event) {
     event.preventDefault();
     if (!desde || !hasta || desde > hasta) {
@@ -79,6 +88,7 @@ export default function Reportes({ selectedSucursal }) {
     }
   }
 
+  // ?. evita acceder a propiedades antes de recibir el reporte.
   const indicadores = reporte?.indicadores;
 
   return (
@@ -91,7 +101,7 @@ export default function Reportes({ selectedSucursal }) {
           Resumen del rendimiento de tu local, servicios y trabajadores.
         </p>
       </div>
-
+      {/* ESTUDIO: inputs controlados, cambian estado al escribir. Submit aplica filtros. */}
       <form className="filters-card" onSubmit={aplicarFiltros}>
         <div className="field-date">
           <label >Período</label>
@@ -125,11 +135,12 @@ export default function Reportes({ selectedSucursal }) {
         </div>
         <CarpetaDestino tipo="ventas" className="report-folder" />
       </form>
-
+      {/* ESTUDIO: estados de carga/error; solo se muestran datos cuando la consulta termina bien. */}
       {cargando && <p className="loading-report" role="status">Consultando PostgreSQL mediante Django…</p>}
       {!cargando && error && <p role="alert" className="loading-report report-error">{error}</p>}
       {!cargando && !error && reporte && (
         <>
+          {/* Cuatro tarjetas reutilizables. Los cálculos llegan desde datos.py. */}
           <div className="stats-grid">
             <IndicadorCard
               titulo="Ganancias del período"
@@ -157,11 +168,12 @@ export default function Reportes({ selectedSucursal }) {
                 ? 'Pendiente definir jornadas programadas' : 'Asistencia registrada'}
             />
           </div>
+          {/* Props: se reparte el JSON entre los componentes visuales. */}
           <div className="charts-grid">
             <GraficoGanancias data={reporte.gananciasDiarias} />
             <GraficoServicios data={reporte.serviciosPorTipo} />
           </div>
-          <TablaTrabajadores trabajadores={reporte.trabajadores} />
+          <TablaTrabajadores trabajadores={reporte.trabajadores} filtros={aplicado} />
         </>
       )}
     </section>
