@@ -9,8 +9,32 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
+
+    # Las pruebas corren sobre PostgreSQL, el mismo motor del servidor. Con SQLite la prueba F-01
+    # (40 ventas simultáneas) fallaba con OperationalError: SQLite no admite escrituras a la vez desde
+    # varios hilos e ignora select_for_update, así que no puede probar el bloqueo del folio (H-13).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: gestantonia
+          POSTGRES_USER: gestantonia
+          POSTGRES_PASSWORD: clave-solo-para-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gestantonia"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     env:
-      DB_ENGINE: sqlite
+      DB_ENGINE: postgresql
+      DB_NAME: gestantonia
+      DB_USER: gestantonia
+      DB_PASSWORD: clave-solo-para-ci
+      DB_HOST: localhost
+      DB_PORT: "5432"
       DJANGO_SECRET_KEY: clave-solo-para-ci
       DJANGO_DEBUG: "True"
 
