@@ -1,6 +1,6 @@
 """PRUEBAS AGREGADAS EN LA DEPURACIÓN (H-08): exportación de ventas a Excel, vistas de asistencia y CSV del admin.
 También son pruebas de regresión de H-01 (fórmulas) y H-02 (texto con «<» en los PDF)."""
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from io import BytesIO
 
 from django.utils import timezone
@@ -35,7 +35,10 @@ class C02Asistencia(BaseES3):
     def setUp(self):
         super().setUp()
         hoy = timezone.localdate()
-        ahora = timezone.now().replace(hour=13, minute=0, second=0, microsecond=0)
+        # La entrada se arma sobre la fecha local (America/Santiago). Antes se usaba timezone.now() en UTC,
+        # y entre las 21:00 y las 24:00 de Chile el día UTC ya es el siguiente: la API rechazaba la
+        # corrección con «La entrada debe ser del mismo día que la fecha».
+        ahora = timezone.make_aware(datetime.combine(hoy, time(10, 0)))
         self.registro = RegistroDeAsistencia.objects.create(
             trabajador=self.camila, local=self.mall, fecha=hoy, hora_entrada=ahora,
             hora_salida=ahora + timedelta(hours=8), estado="COMPLETA")

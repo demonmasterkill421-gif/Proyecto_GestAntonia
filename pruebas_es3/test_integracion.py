@@ -1,4 +1,5 @@
 """PRUEBAS DE INTEGRACIÓN (ES3): varios módulos juntos, por la API REST y sobre PostgreSQL."""
+from datetime import datetime, time
 from io import BytesIO
 
 from django.utils import timezone
@@ -14,6 +15,11 @@ from .base import CLAVE, BaseES3
 
 def hoy():
     return timezone.localdate().isoformat()
+
+
+def a_la_hora(hora):
+    """Hora de hoy en America/Santiago (no en UTC), para que coincida con la fecha local del registro."""
+    return timezone.make_aware(datetime.combine(timezone.localdate(), time(hora, 0)))
 
 
 class I01VentaStockFolioBoleta(BaseES3):
@@ -74,10 +80,8 @@ class I04AsistenciaReporte(BaseES3):
         """I-04 Asistencia + Reportes: las horas trabajadas (menos colación) aparecen en el reporte"""
         RegistroDeAsistencia.objects.create(
             trabajador=self.camila, local=self.mall, fecha=timezone.localdate(),
-            hora_entrada=timezone.now().replace(hour=12, minute=0), estado="COMPLETA",
-            hora_salida=timezone.now().replace(hour=21, minute=0),
-            inicio_colacion=timezone.now().replace(hour=16, minute=0),
-            fin_colacion=timezone.now().replace(hour=17, minute=0))
+            hora_entrada=a_la_hora(9), estado="COMPLETA", hora_salida=a_la_hora(18),
+            inicio_colacion=a_la_hora(13), fin_colacion=a_la_hora(14))
         r = self.como(self.admin).get("/api/reportes/resumen/",
                                       {"local_id": self.mall.pk, "desde": hoy(), "hasta": hoy()})
         fila = next(t for t in r.data["trabajadores"] if t["nombre"].startswith("Camila"))
