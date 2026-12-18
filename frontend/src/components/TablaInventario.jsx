@@ -9,15 +9,18 @@ const pesos = new Intl.NumberFormat("es-CL", {
   maximumFractionDigits: 0,
 });
 
-// Etiqueta de estado
-function Estado({ bajo }) {
+// Etiqueta de estado: Agotado (sin unidades), Stock bajo (en o bajo el mínimo) o Disponible
+function Estado({ registro }) {
+  const agotado = registro.cantidad === 0;
+  const bajo = registro.bajo_minimo;
+  const estilo = agotado
+    ? "bg-red-100 text-red-700"
+    : bajo
+    ? "bg-amber-100 text-amber-800"
+    : "bg-emerald-100 text-emerald-700";
   return (
-    <span
-      className={`whitespace-nowrap rounded-full px-3 py-1 text-base font-semibold ${
-        bajo ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-700"
-      }`}
-    >
-      {bajo ? "Stock bajo" : "Disponible"}
+    <span className={`whitespace-nowrap rounded-full px-3 py-1 text-base font-semibold ${estilo}`}>
+      {agotado ? "Agotado" : bajo ? "Stock bajo" : "Disponible"}
     </span>
   );
 }
@@ -158,7 +161,7 @@ export function TablaInventario({ registros, onActualizado }) {
                 <p className="text-lg font-bold text-[#b5368f]">{registro.producto}</p>
                 <p className="text-base text-[#9c2d7b]">{registro.local}</p>
               </div>
-              <Estado bajo={registro.bajo_minimo} />
+              <Estado registro={registro} />
             </div>
 
             {registro.descripcion && <p className="mt-2 text-sm text-gray-500">{registro.descripcion}</p>}
@@ -226,7 +229,7 @@ export function TablaInventario({ registros, onActualizado }) {
                   <Stock registro={registro} />
                 </td>
                 <td className="py-3 pr-3">
-                  <Estado bajo={registro.bajo_minimo} />
+                  <Estado registro={registro} />
                 </td>
                 <td className="py-3 pr-3">
                   <Movimiento valor={registro.ultimo_movimiento}  fecha={registro.ultimo_movimiento_fecha}/>

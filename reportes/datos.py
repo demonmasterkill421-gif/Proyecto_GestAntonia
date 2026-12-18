@@ -11,6 +11,7 @@ from django.db.models import Count, Sum
 from django.utils import timezone
 
 from asistencia.models import RegistroDeAsistencia
+from catalogo.models import Item
 from locales.models import Local
 from usuarios.models import Usuario
 from ventas.models import DetalleVenta, RegistroDeVenta
@@ -85,7 +86,9 @@ def construir_reporte(local, desde, hasta, con_detalle=False):
     """Diccionario con todo el reporte. con_detalle agrega las líneas de venta y la asistencia día a día
     (para el Excel, donde la administradora hace sus propias tablas dinámicas)."""
     ventas = list(_ventas(local, desde, hasta).order_by("fecha"))
-    ids_ventas = [v.pk for v in ventas]
+    ventas_por_id = {v.pk: v for v in ventas}
+    # H02: la fecha local de cada venta se calcula una sola vez (antes se repetía por cada línea)
+    dia_local = {v.pk: timezone.localtime(v.fecha).date().isoformat() for v in ventas}
     ingresos = sum(v.monto_total for v in ventas)
     descuentos = sum(v.descuento_clp for v in ventas)
 
@@ -104,11 +107,20 @@ def construir_reporte(local, desde, hasta, con_detalle=False):
     anuladas = _ventas(local, desde, hasta, RegistroDeVenta.Estado.ANULADA).aggregate(
         n=Count("id"), total=Sum("monto_total"))
 
+    # H02: antes cada línea traía de nuevo su venta, su trabajadora y su ítem (miles de objetos
+    # repetidos). Ahora las líneas se leen solas y se enlazan con objetos que ya están en memoria:
+    # las ventas de arriba y una sola copia de cada ítem y de cada trabajadora.
     lineas = list(
-        DetalleVenta.objects.filter(venta_id__in=ids_ventas)
-        .select_related("venta", "trabajador", "item__servicio", "item__producto")
+        DetalleVenta.objects.filter(venta__in=_ventas(local, desde, hasta))
         .order_by("venta__fecha", "pk")
     )
+    items = Item.objects.select_related("servicio", "producto").in_bulk({d.item_id for d in lineas})
+    personas = Usuario.objects.in_bulk({d.trabajador_id for d in lineas if d.trabajador_id})
+    for d in lineas:
+        d.venta = ventas_por_id[d.venta_id]
+        d.item = items[d.item_id]
+        if d.trabajador_id:
+            d.trabajador = personas[d.trabajador_id]
 
     # ---------------------------------------------------------------- por día, semana y hora
     por_dia = defaultdict(lambda: {"ganancias": 0, "ventas": 0, "servicios": 0})
@@ -132,7 +144,7 @@ def construir_reporte(local, desde, hasta, con_detalle=False):
     productos = defaultdict(lambda: {"cantidad": 0, "ingresos": 0})
     insumos = Counter()
     for d in lineas:
-        momento = timezone.localtime(d.venta.fecha).date().isoformat()
+        momento = dia_local[d.venta_id]
         if d.item.es_servicio:
             fila = servicios[d.nombre_visible]
             fila["cantidad"] += d.cantidad
