@@ -16,6 +16,7 @@ from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from catalogo.models import Servicio
@@ -25,6 +26,7 @@ from usuarios.models import Usuario
 from .agenda import armar_agenda, armar_mi_agenda
 from .horarios import TEXTOS as TEXTOS_BLOQUEO, ausencia_del_dia, estado_de_hoy
 from .forms_especialistas import reservas_futuras
+from .busqueda_clientes import buscar_clientes
 from .models import AusenciaEspecialista, Cliente, Reserva
 from .permissions import EsAdministrador, EsRecepcionista, EsTrabajador, LecturaRecepcionEscrituraAdmin, MismoLocal
 from .serializers import (AusenciaSerializer, CancelarSerializer, ClienteSerializer, EspecialistaSerializer, EstadoSerializer,
@@ -280,19 +282,29 @@ class ReservaViewSet(viewsets.ModelViewSet):
 
 
 # ------------------------------------------------------------------ clientes
+class LimiteConsultasClientes(UserRateThrottle):
+    """Tope de consultas de clientas por usuaria. Una recepcionista real busca unas pocas por minuto;
+    el tope impide recorrer la base completa con un script (por id o con muchas búsquedas), ley 19.628."""
+    scope = "clientes"
+    rate = "120/min"
+
+
 class ClienteViewSet(viewsets.ModelViewSet):
     """
     GET  /api/reservas/clientes/?telefono=+56 9 ...   busca por teléfono (se normaliza igual que en Django)
     POST /api/reservas/clientes/                      {"nombre", "telefono", "consentimiento": true}
     GET  /api/reservas/clientes/<id>/
+    GET  /api/reservas/clientes/buscar/?q=...          busca por nombre (parecido) o parte del teléfono, máx. 15
     GET  /api/reservas/clientes/<id>/historial/       sus reservas y un resumen por estado
     POST /api/reservas/clientes/<id>/observacion/     {"observacion": "..."} observación interna (texto libre)
     PATCH /api/reservas/clientes/<id>/                {"nombre", "telefono"} corregir sus datos
     POST /api/reservas/clientes/<id>/eliminar-datos/  solo administradora: borra sus datos (ley 21.719)
-    Por protección de datos (ley 19.628) no se lista la base completa de clientes: se busca por teléfono.
+    Por protección de datos (ley 19.628) no se lista la base completa de clientes: se busca por teléfono
+    o, en la pantalla Clientes, por nombre con un mínimo de letras y un máximo de resultados.
     """
     serializer_class = ClienteSerializer
     permission_classes = [IsAuthenticated, EsRecepcionista]
+    throttle_classes = [LimiteConsultasClientes]
     http_method_names = ["get", "post", "patch", "head", "options"]
     queryset = Cliente.objects.all()
 
@@ -310,6 +322,22 @@ class ClienteViewSet(viewsets.ModelViewSet):
         # 987654321 encuentra a la clienta guardada como +56987654321 (y al revés).
         clientes = Cliente.objects.filter(telefono__in=formas_del_telefono(telefono))
         return Response(self.get_serializer(clientes, many=True).data)
+
+    @action(detail=False, methods=["get"])
+    def buscar(self, request):
+        """GET /clientes/buscar/?q=valentina  (o ?q=9876) → hasta 15 clientas parecidas, para la pantalla Clientes.
+
+        No lista la base completa (ley 19.628): pide al menos 3 letras o 4 dígitos y omite datos eliminados.
+        """
+        try:
+            clientes, total = buscar_clientes(request.query_params.get("q", ""))
+        except ValueError as e:
+            return Response({"q": [str(e)]}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            "total": total,
+            "resultados": [{"id": c.id, "nombre": c.nombre, "telefono": c.telefono,
+                            "tieneObservacion": bool(c.observacion)} for c in clientes],
+        })
 
     @action(detail=True, methods=["post"])
     def observacion(self, request, pk=None):

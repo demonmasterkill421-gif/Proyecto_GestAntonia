@@ -1,3 +1,4 @@
+// ESTUDIO: puente entre React y Django. Axios usa el cliente global (JWT).
 import api from '../../../../api/client.js';
 import { guardarArchivo, prepararCarpeta } from '../../../../utils/carpetas.js';
 
@@ -7,6 +8,7 @@ const ESPERA_DESCARGA_MS = 60000;
 
 // Endpoint protegido con JWT; el interceptor global agrega el token automáticamente.
 export async function obtenerReporte({ sucursal, desde, hasta }) {
+  // GET con query params: ID del local y fechas. Recibe JSON.
   const { data } = await api.get('/api/reportes/resumen/', {
     params: { local_id: sucursal, desde, hasta },
     timeout: ESPERA_RESUMEN_MS,
@@ -27,6 +29,7 @@ export function mensajeDeError(err, detalle) {
   return 'No se pudo consultar el reporte. Intenta nuevamente.';
 }
 
+// Formato chileno para pesos: no cambia el valor original del backend.
 export function formatoCLP(cantidad) {
   return new Intl.NumberFormat('es-CL', {
     style: 'currency', currency: 'CLP', maximumFractionDigits: 0,
@@ -46,6 +49,7 @@ export async function descargarReporte(tipo, { sucursal, desde, hasta }) {
   const carpeta = await prepararCarpeta('ventas', { elegirSiFalta: false });
   const respuesta = await api.get(`/api/reportes/${tipo}/`, {
     params: { local_id: sucursal, desde, hasta },
+    // Blob: archivo binario, no un objeto JSON.
     responseType: 'blob',
     timeout: ESPERA_DESCARGA_MS,
   });
@@ -68,4 +72,24 @@ export async function mensajeDeDescarga(err) {
     }
   }
   return mensajeDeError(err, detalle);
+}
+
+
+// Consultas individuales con los mismos filtros aplicados en el Dashboard.
+export async function obtenerTrabajador(id, { sucursal, desde, hasta }, signal) {
+  const { data } = await api.get(`/api/reportes/trabajadores/${id}/`, {
+    params: { local_id: sucursal, desde, hasta }, signal,
+  });
+  return data;
+}
+
+export async function descargarTrabajadorPDF(id, { sucursal, desde, hasta }) {
+  const carpeta = await prepararCarpeta('ventas', { elegirSiFalta: false });
+  const respuesta = await api.get(`/api/reportes/trabajadores/${id}/pdf/`, {
+    params: { local_id: sucursal, desde, hasta }, responseType: 'blob',
+  });
+  const coincide = /filename="?([^";]+)"?/i.exec(respuesta.headers['content-disposition'] ?? '');
+  const nombre = coincide ? coincide[1] : `Reporte_Trabajador_${id}_${desde}_${hasta}.pdf`;
+  const donde = await guardarArchivo(respuesta.data, nombre, carpeta);
+  return donde === 'carpeta' ? `Guardado en «Reportes Ventas»: ${nombre}` : `Descargado: ${nombre}`;
 }

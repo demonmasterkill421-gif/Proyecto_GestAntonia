@@ -1,8 +1,12 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import {
+  ArrowDown,
+  ArrowUp,
   Ban,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Eye,
   EyeOff,
@@ -75,6 +79,13 @@ const ESTADOS = {
   CONFIRMADA: { texto: "Confirmada", clase: "bg-emerald-100 text-emerald-700" },
   ANULADA: { texto: "Anulada", clase: "bg-gray-200 text-gray-600" },
 };
+
+// Campos por los que se puede ordenar el listado
+const opcionesOrden = [
+  ["fecha", "Fecha"],
+  ["folio", "Folio"],
+  ["total", "Total"],
+];
 
 // El motivo de la anulación: mínimo y máximo de letras (el servidor exige lo mismo)
 const MOTIVO_MINIMO = 5;
@@ -149,6 +160,21 @@ function Opciones({ valor, onChange, opciones, deslizable = false }) {
   );
 }
 
+// H-04: el servidor entrega el listado por páginas de 50 ventas
+const ventasPorPagina = 50;
+
+// Lo que se le pide al servidor: período, local, estado, método de pago, búsqueda y orden
+const armarParametros = (filtros, busqueda, orden, esAdmin) => ({
+  desde: filtros.desde || undefined,
+  hasta: filtros.hasta || undefined,
+  local: esAdmin && filtros.local ? filtros.local : undefined,
+  estado: filtros.estado || undefined,
+  metodo_pago: filtros.pago || undefined,
+  q: busqueda || undefined,
+  orden: orden.campo,
+  sentido: orden.sentido,
+});
+
 // rol: "ADMIN" (ve todos los locales, anula y exporta) o "RECEP" (solo su local y solicita anulación).
 // El filtrado por local de la recepcionista lo hace el backend; aquí solo se oculta el filtro.
 export function ListaVentas({ rol }) {
@@ -166,7 +192,8 @@ export function ListaVentas({ rol }) {
 
   const [filtros, setFiltros] = useState(porDefecto); // filtros aplicados
   const [borrador, setBorrador] = useState(porDefecto); // lo que se edita dentro del panel
-  const [texto, setTexto] = useState(""); // búsqueda (se aplica al escribir)
+  const [texto, setTexto] = useState(""); // búsqueda (lo que se escribe)
+  const [busquedaAplicada, setBusquedaAplicada] = useState(""); // la que se envía al servidor, tras una pausa al escribir
   const [panel, setPanel] = useState(false); // panel de filtros
   const [descarga, setDescarga] = useState(false); // panel de descarga (Excel / PDF)
   const [abierta, setAbierta] = useState(null); // id de la venta desplegada
@@ -175,6 +202,14 @@ export function ListaVentas({ rol }) {
   const [exportandoPdf, setExportandoPdf] = useState(false);
   const [periodoElegido, setPeriodoElegido] = useState("Hoy"); // último botón de período que se tocó
   const [periodoPanel, setPeriodoPanel] = useState("Hoy"); // lo mismo, dentro del panel de filtros
+  const [orden, setOrden] = useState({ campo: "fecha", sentido: "desc" }); // por defecto: las más recientes primero
+
+  // Página del listado. Si cambian los filtros, la búsqueda o el orden, vuelve sola a la primera.
+  const claveFiltros = JSON.stringify([filtros, busquedaAplicada, orden]);
+  const [paginaGuardada, setPaginaGuardada] = useState({ clave: claveFiltros, numero: 1 });
+  const pagina = paginaGuardada.clave === claveFiltros ? paginaGuardada.numero : 1;
+  const irAPagina = (numero) => setPaginaGuardada({ clave: claveFiltros, numero });
+  const [resumen, setResumen] = useState({ cantidad: 0, total: 0 }); // cuántas ventas hay y cuánto suman las confirmadas, según el servidor
 
   // Ventana para anular una venta con la clave de anulación
   const [dialogo, setDialogo] = useState(false); // ventana abierta o cerrada
@@ -197,17 +232,38 @@ export function ListaVentas({ rol }) {
   const [guardandoClave, setGuardandoClave] = useState(false);
   const [errorClave, setErrorClave] = useState("");
 
-  // Las ventas se piden al servidor ya filtradas por período (y por local, si es la administradora),
-  // en vez de traer todo el historial. Al cambiar estos filtros, useDatos vuelve a pedirlas.
-  const cargarVentas = useCallback(
-    () =>
-      obtenerAllVentas({
-        desde: filtros.desde || undefined,
-        hasta: filtros.hasta || undefined,
-        local: esAdmin && filtros.local ? filtros.local : undefined,
-      }),
-    [filtros.desde, filtros.hasta, filtros.local, esAdmin],
-  );
+  // Las ventas se piden al servidor por páginas, ya filtradas y ordenadas (H-04), en vez de traer
+  // todo el historial. Al cambiar los filtros, el orden o la página, useDatos vuelve a pedirlas.
+  const cargarVentas = useCallback(async () => {
+    const rangoOk = !filtros.desde || !filtros.hasta || filtros.desde <= filtros.hasta;
+    if (!rangoOk) {
+      setResumen({ cantidad: 0, total: 0 });
+      return { data: [] };
+    }
+    const parametros = armarParametros(filtros, busquedaAplicada, orden, esAdmin);
+    const pedir = (numero) => obtenerAllVentas({ ...parametros, page: numero, page_size: ventasPorPagina });
+    let respuesta;
+    try {
+      respuesta = await pedir(pagina);
+    } catch (err) {
+      // Si la página ya no existe (por ejemplo, porque bajó la cantidad de ventas), se vuelve a la primera
+      if (pagina > 1 && err?.response?.status === 404) {
+        setPaginaGuardada({ clave: claveFiltros, numero: 1 });
+        respuesta = await pedir(1);
+      } else {
+        throw err;
+      }
+    }
+    const bruto = respuesta.data ?? respuesta;
+    setResumen({ cantidad: bruto.count ?? 0, total: bruto.total_confirmado ?? 0 });
+    return respuesta;
+  }, [filtros, busquedaAplicada, orden, esAdmin, pagina, claveFiltros]);
+
+  // La búsqueda se envía al servidor medio segundo después de dejar de escribir
+  useEffect(() => {
+    const id = setTimeout(() => setBusquedaAplicada(texto.trim()), 400);
+    return () => clearTimeout(id);
+  }, [texto]);
 
   const { datos: ventas, cargando, error, recargar } = useDatos(cargarVentas, { cadaMs: 30000 });
   const { datos: pendientes, recargar: recargarPendientes } = useDatos(cargarPendientes, { cadaMs: 30000 });
@@ -279,6 +335,17 @@ export function ListaVentas({ rol }) {
     setDescarga(false);
   };
   const cambiarBorrador = (nombre) => (valor) => setBorrador({ ...borrador, [nombre]: valor });
+
+  // Orden del listado. La fecha parte con las más recientes primero; el folio y el total, de menor a mayor.
+  const sentidoInicial = (campo) => (campo === "fecha" ? "desc" : "asc");
+  const elegirCampoOrden = (campo) => setOrden({ campo, sentido: sentidoInicial(campo) });
+  const invertirOrden = () => setOrden((o) => ({ ...o, sentido: o.sentido === "asc" ? "desc" : "asc" }));
+  // Al tocar el título de una columna: si ya estaba ordenada por ella, se invierte; si no, se ordena por ella
+  const tocarEncabezado = (campo) => (orden.campo === campo ? invertirOrden() : elegirCampoOrden(campo));
+  const indicadorOrden = (campo) =>
+    orden.campo !== campo ? null : orden.sentido === "asc" ? <ArrowUp size={16} /> : <ArrowDown size={16} />;
+  const ariaOrden = (campo) =>
+    orden.campo !== campo ? "none" : orden.sentido === "asc" ? "ascending" : "descending";
 
   // ¿Ya existe la clave de anulación? (null mientras se consulta). Si no existe, el botón dice "Crear"
   const [hayClave, setHayClave] = useState(null);
@@ -432,7 +499,6 @@ export function ListaVentas({ rol }) {
 
   const rangoValido = !filtros.desde || !filtros.hasta || filtros.desde <= filtros.hasta;
   const borradorValido = !borrador.desde || !borrador.hasta || borrador.desde <= borrador.hasta;
-  const busqueda = texto.trim().toLowerCase();
 
   // Cuántos filtros se salen de lo normal (el número del botón)
   const base = porDefecto();
@@ -442,29 +508,31 @@ export function ListaVentas({ rol }) {
     (filtros.estado ? 1 : 0) +
     (filtros.pago ? 1 : 0);
 
-  const filtradas = ventas
-    .filter((v) => v.estado !== "BORRADOR")
-    .filter((v) => {
-      const dia = fechaLocal(v.fecha);
-      return (
-        rangoValido &&
-        (!esAdmin || !filtros.local || String(v.local) === filtros.local) &&
-        (!filtros.estado || v.estado === filtros.estado) &&
-        (!filtros.pago || v.metodo_pago === filtros.pago) &&
-        (!filtros.desde || dia >= filtros.desde) &&
-        (!filtros.hasta || dia <= filtros.hasta) &&
-        (!busqueda ||
-          String(v.folio ?? "").includes(busqueda) ||
-          trabajadorasDe(v).some((n) => n.toLowerCase().includes(busqueda)))
-      );
-    })
-    .sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+  // El servidor ya entrega la página filtrada y ordenada. El total y la cantidad son los de todo el filtro,
+  // no solo los de la página. Las anuladas no suman al total.
+  const filtradas = ventas.filter((v) => v.estado !== "BORRADOR");
+  const total = resumen.total;
+  const totalPaginas = Math.max(1, Math.ceil(resumen.cantidad / ventasPorPagina));
+  const primeraDePagina = resumen.cantidad === 0 ? 0 : (pagina - 1) * ventasPorPagina + 1;
+  const ultimaDePagina = Math.min(pagina * ventasPorPagina, resumen.cantidad);
 
-  // Las anuladas no suman al total
-  const total = filtradas.filter((v) => v.estado === "CONFIRMADA").reduce((suma, v) => suma + v.monto_total, 0);
-
-  const mensajeVacio = cargando ? "Cargando..." : filtradas.length === 0 ? "No hay ventas con estos filtros." : "";
+  const mensajeVacio = cargando ? "Cargando..." : resumen.cantidad === 0 ? "No hay ventas con estos filtros." : "";
   const alternar = (id) => setAbierta(abierta === id ? null : id);
+
+  // Trae todas las páginas del filtro actual (de a 500) para el Excel y el PDF, que deben llevar
+  // todas las ventas del filtro y no solo las de la página que se está viendo
+  const obtenerTodas = async () => {
+    const parametros = armarParametros(filtros, busquedaAplicada, orden, esAdmin);
+    const todas = [];
+    let numero = 1;
+    for (;;) {
+      const { data } = await obtenerAllVentas({ ...parametros, page: numero, page_size: 500 });
+      todas.push(...(Array.isArray(data) ? data : (data.results ?? [])));
+      if (Array.isArray(data) || !data.next) break;
+      numero += 1;
+    }
+    return todas;
+  };
 
   // Descarga en Excel exactamente lo que se ve en la lista (solo la administradora)
   const exportar = async () => {
@@ -473,7 +541,7 @@ export function ListaVentas({ rol }) {
     try {
       // Carpeta "Reportes Ventas" (si ya se eligió); se pide antes de esperar al servidor
       const carpeta = await prepararCarpeta("ventas", { elegirSiFalta: false });
-      const archivo = await exportarVentas(filtradas.map((v) => v.id));
+      const archivo = await exportarVentas((await obtenerTodas()).map((v) => v.id));
       const nombre = `ANTONIA_ventas_${hoy()}.xlsx`;
       const donde = await guardarArchivo(archivo, nombre, carpeta);
       toast.success(donde === "carpeta" ? `Guardado en «Reportes Ventas»: ${nombre}` : `Descargado: ${nombre}`);
@@ -493,8 +561,9 @@ export function ListaVentas({ rol }) {
     try {
       const carpeta = await prepararCarpeta("ventas", { elegirSiFalta: false });
       const { generarPdfVentas } = await import("../utils/ventasPdf");
+      const todasLasVentas = await obtenerTodas();
       const { blob, nombre } = await generarPdfVentas({
-        ventas: filtradas,
+        ventas: todasLasVentas,
         esAdmin,
         nombreLocal,
         trabajadorasDe,
@@ -651,7 +720,7 @@ export function ListaVentas({ rol }) {
         <div className="min-w-0 flex-1">
           <h2 className="text-xl font-bold text-[#1f1218] sm:text-2xl">Listado de ventas</h2>
           <p className="text-base font-medium text-[#9c2d7b]">
-            {filtradas.length} {filtradas.length === 1 ? "venta" : "ventas"} · {clp(total)}
+            {resumen.cantidad} {resumen.cantidad === 1 ? "venta" : "ventas"} · {clp(total)}
           </p>
         </div>
         {esAdmin && (
@@ -676,7 +745,7 @@ export function ListaVentas({ rol }) {
           <button
             type="button"
             onClick={abrirDescarga}
-            disabled={filtradas.length === 0}
+            disabled={resumen.cantidad === 0}
             aria-haspopup="dialog"
             aria-label="Descargar"
             title="Descargar"
@@ -754,6 +823,31 @@ export function ListaVentas({ rol }) {
           onChange={elegirPeriodo}
           opciones={PERIODOS_RAPIDOS.map((nombre) => [nombre, nombre])}
         />
+      </div>
+
+      {/* Orden del listado: campo y sentido (ascendente o descendente) */}
+      <div role="group" aria-label="Orden" className="flex flex-wrap items-center gap-3 px-4 pb-3 sm:px-6">
+        <span className="text-base font-semibold text-[#9c2d7b]">Ordenar por</span>
+        <select
+          value={orden.campo}
+          onChange={(e) => elegirCampoOrden(e.target.value)}
+          className="h-11 cursor-pointer rounded-lg border border-[#e6b8d4] bg-white px-3 text-base font-semibold text-[#b5368f] focus:border-[#b5368f] focus:outline-none focus:ring-2 focus:ring-[#b5368f]/30"
+        >
+          {opcionesOrden.map(([valor, nombre]) => (
+            <option key={valor} value={valor}>
+              {nombre}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={invertirOrden}
+          aria-label={orden.sentido === "asc" ? "Orden ascendente. Cambiar a descendente" : "Orden descendente. Cambiar a ascendente"}
+          className="flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-[#b5368f] bg-white px-4 text-base font-semibold text-[#b5368f] hover:bg-[#fbeef6]"
+        >
+          {orden.sentido === "asc" ? <ArrowUp size={18} /> : <ArrowDown size={18} />}
+          {orden.sentido === "asc" ? "Ascendente" : "Descendente"}
+        </button>
       </div>
 
       {/* En el celular, si hay un botón de período marcado, ya dice las fechas y esta línea se esconde */}
@@ -834,12 +928,36 @@ export function ListaVentas({ rol }) {
             <table className="w-full min-w-[46rem] text-left text-base text-[#1f1218]">
               <thead>
                 <tr className="border-b border-[#e6b8d4] text-base text-[#9c2d7b]">
-                  <th className="py-2 pr-3 font-semibold">Folio</th>
-                  <th className="py-2 pr-3 font-semibold">Fecha</th>
+                  <th className="py-2 pr-3 font-semibold" aria-sort={ariaOrden("folio")}>
+                    <button
+                      type="button"
+                      onClick={() => tocarEncabezado("folio")}
+                      className="flex cursor-pointer items-center gap-1 font-semibold hover:underline"
+                    >
+                      Folio {indicadorOrden("folio")}
+                    </button>
+                  </th>
+                  <th className="py-2 pr-3 font-semibold" aria-sort={ariaOrden("fecha")}>
+                    <button
+                      type="button"
+                      onClick={() => tocarEncabezado("fecha")}
+                      className="flex cursor-pointer items-center gap-1 font-semibold hover:underline"
+                    >
+                      Fecha {indicadorOrden("fecha")}
+                    </button>
+                  </th>
                   {esAdmin && <th className="py-2 pr-3 font-semibold">Local</th>}
                   <th className="py-2 pr-3 font-semibold">Trabajadora</th>
                   <th className="py-2 pr-3 font-semibold">Pago</th>
-                  <th className="py-2 pr-3 font-semibold">Total</th>
+                  <th className="py-2 pr-3 font-semibold" aria-sort={ariaOrden("total")}>
+                    <button
+                      type="button"
+                      onClick={() => tocarEncabezado("total")}
+                      className="flex cursor-pointer items-center gap-1 font-semibold hover:underline"
+                    >
+                      Total {indicadorOrden("total")}
+                    </button>
+                  </th>
                   <th className="py-2 pr-3 font-semibold">Estado</th>
                   <th className="w-8" />
                 </tr>
@@ -909,6 +1027,43 @@ export function ListaVentas({ rol }) {
               </tbody>
             </table>
           </div>
+
+          {/* Páginas: el servidor entrega 50 ventas por vez */}
+          {totalPaginas > 1 && (
+            <nav
+              aria-label="Páginas del listado"
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#f0cfe3] pt-4"
+            >
+              <p className="text-base font-medium text-[#9c2d7b]">
+                Mostrando {primeraDePagina}–{ultimaDePagina} de {resumen.cantidad}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => irAPagina(pagina - 1)}
+                  disabled={pagina <= 1}
+                  aria-label="Página anterior"
+                  className="flex h-11 cursor-pointer items-center gap-1 rounded-lg border border-[#b5368f] bg-white px-3 text-base font-semibold text-[#b5368f] hover:bg-[#fbeef6] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <ChevronLeft size={18} />
+                  Anterior
+                </button>
+                <span className="px-2 text-base font-semibold text-[#1f1218]">
+                  Página {pagina} de {totalPaginas}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => irAPagina(pagina + 1)}
+                  disabled={pagina >= totalPaginas}
+                  aria-label="Página siguiente"
+                  className="flex h-11 cursor-pointer items-center gap-1 rounded-lg border border-[#b5368f] bg-white px-3 text-base font-semibold text-[#b5368f] hover:bg-[#fbeef6] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Siguiente
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+            </nav>
+          )}
         </div>
       </div>
 
@@ -1073,7 +1228,7 @@ export function ListaVentas({ rol }) {
               <div className="min-w-0 flex-1">
                 <h3 className="text-2xl font-bold text-[#1f1218]">Descargar ventas</h3>
                 <p className="text-base font-medium text-[#9c2d7b]">
-                  {filtradas.length} {filtradas.length === 1 ? "venta" : "ventas"} según los filtros actuales
+                  {resumen.cantidad} {resumen.cantidad === 1 ? "venta" : "ventas"} según los filtros actuales
                 </p>
               </div>
               <button
@@ -1090,7 +1245,7 @@ export function ListaVentas({ rol }) {
               <button
                 type="button"
                 onClick={exportar}
-                disabled={exportando || exportandoPdf || filtradas.length === 0}
+                disabled={exportando || exportandoPdf || resumen.cantidad === 0}
                 className="flex h-24 w-full cursor-pointer items-center justify-center gap-4 rounded-2xl bg-[#b5368f] px-6 text-xl font-bold text-white shadow-md shadow-[#b5368f]/30 hover:bg-[#9c2d7b] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FileSpreadsheet size={32} />
@@ -1100,7 +1255,7 @@ export function ListaVentas({ rol }) {
               <button
                 type="button"
                 onClick={exportarPdf}
-                disabled={exportando || exportandoPdf || filtradas.length === 0}
+                disabled={exportando || exportandoPdf || resumen.cantidad === 0}
                 className="flex h-24 w-full cursor-pointer items-center justify-center gap-4 rounded-2xl border-2 border-[#b5368f] bg-white px-6 text-xl font-bold text-[#b5368f] hover:bg-[#fbeef6] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FileText size={32} />

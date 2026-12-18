@@ -17,6 +17,8 @@ export const cambiarEstado = (id, estado, motivo = "") => api.post(`${R}/reserva
 
 // Clientes
 export const buscarCliente = (telefono) => api.get(`${R}/clientes/`, { params: { telefono } });
+// Pantalla Clientes: por nombre (parecido, sin tildes) o parte del teléfono. Mínimo 3 letras o 4 dígitos.
+export const buscarClientes = (q) => api.get(`${R}/clientes/buscar/`, { params: { q } });
 export const obtenerCliente = (id) => api.get(`${R}/clientes/${id}/`);
 export const crearCliente = (datos) => api.post(`${R}/clientes/`, datos);
 export const editarCliente = (id, datos) => api.patch(`${R}/clientes/${id}/`, datos);
@@ -38,3 +40,11 @@ export const activarEspecialista = (id) => api.post(`${R}/especialistas/${id}/ac
 // Faltas de especialistas (bloquean su día completo)
 export const marcarFalta = (especialista, fecha, motivo) => api.post(`${R}/ausencias/`, { especialista, fecha, motivo });
 export const quitarFalta = (id) => api.delete(`${R}/ausencias/${id}/`);
+
+// Comisiones (P-07 · solo ADMIN): filtros { desde, hasta, local } (local vacío = todos los locales)
+export const obtenerComisiones = (filtros) => api.get(`${R}/comisiones/`, { params: filtros });
+// Mismo contenido en Excel: devuelve el archivo (blob), igual que exportarAsistencias
+export const descargarComisiones = async (filtros) => {
+  const { data } = await api.get(`${R}/comisiones/excel/`, { params: filtros, responseType: "blob" });
+  return data;
+};

@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 MENSAJE_ERROR = "No se pudo generar el reporte. Intenta nuevamente en unos minutos."
 
 
+# ESTUDIO: clase padre compartida por los tres endpoints. Valida autenticación y rol.
 class _BaseReporte(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -31,6 +32,7 @@ class _BaseReporte(APIView):
             return Response({"detail": "Solo la administradora puede consultar reportes."},
                             status=status.HTTP_403_FORBIDDEN)
         try:
+            # request.query_params contiene local_id, desde, hasta.
             return leer_parametros(request.query_params)
         except ErrorReporte as e:
             return Response({"detail": e.mensaje}, status=e.codigo)
@@ -63,8 +65,7 @@ class ResumenReportesView(_BaseReporte):
 
 
 class _BaseDescarga(_BaseReporte):
-    # Generar un Excel o PDF ocupa un worker ~1 s: se limita a 20 descargas por minuto por usuaria
-    # para que una ráfaga (o un abuso) no deje sin servicio al resto (H-06, prueba de pico de la ES3).
+    # Mantiene el límite de descargas del equipo.
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "descargas_reportes"
 
@@ -101,10 +102,47 @@ class PdfReportesView(_BaseDescarga):
         from .pdf import construir_pdf_reporte
 
         local, desde, hasta = datos
-        archivo = self._generar(lambda: cache.obtener("pdf", local, desde, hasta, lambda: construir_pdf_reporte(
+        archivo = self._generar(lambda: cache.obtener("pdf-v2", local, desde, hasta, lambda: construir_pdf_reporte(
             cache.obtener("resumen", local, desde, hasta, lambda: construir_reporte(*datos)))))
         if isinstance(archivo, Response):
             return archivo
         respuesta = HttpResponse(archivo, content_type="application/pdf")
         respuesta["Content-Disposition"] = f'attachment; filename="{_nombre_archivo(local, desde, hasta, "pdf")}"'
+        return respuesta
+
+
+
+def _detalle_trabajador(local, desde, hasta, trabajador_id):
+    from .trabajador import construir_detalle_trabajador
+    # La clave incluye ID, local y fechas: nunca se mezcla información individual.
+    return cache.obtener(f"trabajador-v1-{trabajador_id}", local, desde, hasta,
+                         lambda: construir_detalle_trabajador(local, desde, hasta, trabajador_id))
+
+
+class TrabajadorReportesView(_BaseReporte):
+    def get(self, request, trabajador_id):
+        datos = self._preparar(request)
+        if isinstance(datos, Response):
+            return datos
+        try:
+            return Response(_detalle_trabajador(*datos, trabajador_id))
+        except ErrorReporte as e:
+            return Response({"detail": e.mensaje}, status=e.codigo)
+
+
+class PdfTrabajadorReportesView(_BaseDescarga):
+    def get(self, request, trabajador_id):
+        datos = self._preparar(request)
+        if isinstance(datos, Response):
+            return datos
+        from .pdf_trabajador import construir_pdf_trabajador
+        local, desde, hasta = datos
+        try:
+            detalle = _detalle_trabajador(*datos, trabajador_id)
+        except ErrorReporte as e:
+            return Response({"detail": e.mensaje}, status=e.codigo)
+        archivo = cache.obtener(f"pdf-trabajador-v1-{trabajador_id}", local, desde, hasta,
+                                 lambda: construir_pdf_trabajador(detalle))
+        respuesta = HttpResponse(archivo, content_type="application/pdf")
+        respuesta["Content-Disposition"] = f'attachment; filename="Reporte_Trabajador_{trabajador_id}_{desde}_{hasta}.pdf"'
         return respuesta

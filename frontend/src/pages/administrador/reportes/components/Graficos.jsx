@@ -1,49 +1,64 @@
+// ESTUDIO: gráficos hechos con HTML + CSS + React, no Chart.js.
 import { ChartNoAxesColumnIncreasing, Scissors } from 'lucide-react';
 import { formatoCLP } from '../services/reportesApi.js';
+import '../mejorasDashboard.css';
 
-// H01: con más de un mes de datos las etiquetas no caben bajo cada barra.
-// Se muestra una etiqueta cada cierto número de días (máximo 15) y con día/mes.
-const MAX_ETIQUETAS = 15;
+// Escala legible con cuatro intervalos; no se inventan ingresos para días sin ventas.
+export function escalaIngresos(data) {
+  const max = Math.max(0, ...data.map(d => Number(d.ganancias) || 0));
+  const bruto = Math.max(1, max / 4);
+  const potencia = 10 ** Math.floor(Math.log10(bruto));
+  const paso = ([1, 2, 2.5, 5, 10].find(n => n * potencia >= bruto) || 10) * potencia;
+  return Math.max(4, Math.ceil(paso) * 4);
+}
 
-export function GraficoGanancias({ data }) {
-  const max = Math.max(1, ...data.map((d) => d.ganancias));
-  const largo = data.length > 31;
-  const paso = Math.ceil(data.length / MAX_ETIQUETAS);
+export function BarrasIngresos({ data = [], label = 'Ingresos diarios de ventas confirmadas' }) {
+  if (!data.length) return <p className="ga-chart-empty">No hay datos en el período.</p>;
+  const max = escalaIngresos(data);
+  const ticks = [max, max * .75, max * .5, max * .25, 0];
   return (
-    <section className="report-panel chart-panel" aria-labelledby="ganancias-heading">
-      <div className="chart-heading">
-        <div className="chart-heading-icon" aria-hidden="true">
-          <ChartNoAxesColumnIncreasing size={23} strokeWidth={2.3} />
+    <div className="ga-income-chart" role="group" aria-label={label}>
+      <div className="ga-income-legend"><span /> Ingresos diarios (CLP)</div>
+      <div className="ga-income-layout">
+        <div className="ga-income-axis" aria-hidden="true">
+          {ticks.map((v, i) => <span key={i} style={{top: `${i * 25}%`}}>{formatoCLP(v)}</span>)}
         </div>
-        <div className="chart-heading-copy">
-          <h2 id="ganancias-heading" >Ganancias por día</h2>
-          <p className="panel-description">Total diario del período seleccionado</p>
+        <div className="ga-income-scroll" tabIndex={0} aria-label="Gráfico desplazable por fecha">
+          <div className="ga-income-plot" style={{gridTemplateColumns: `repeat(${data.length}, minmax(88px, 1fr))`}}>
+            <div className="ga-income-gridlines" aria-hidden="true">
+              {ticks.map((_, i) => <span key={i} style={{top: `${i * 25}%`}} />)}
+            </div>
+            {data.map(dia => {
+              const valor = Math.max(0, Number(dia.ganancias) || 0);
+              const altura = valor / max * 100;
+              const fecha = dia.fecha.slice(8, 10) + '/' + dia.fecha.slice(5, 7);
+              return <div className="ga-income-day" key={dia.fecha} title={`${dia.fecha}: ${formatoCLP(valor)}`}>
+                <div className="ga-income-track">
+                  <div className="ga-income-bar" style={{height: `${altura}%`}} />
+                  <span className="ga-income-value" style={{bottom: `${altura}%`}}>{formatoCLP(valor)}</span>
+                </div>
+                <span className="ga-income-date">{fecha}</span>
+              </div>;
+            })}
+          </div>
         </div>
       </div>
-      {data.length ? (
-        <div className="bar-chart" role="img" aria-label="Gráfico de barras con ganancias por cada día"
-          style={largo ? { gap: 2 } : undefined}>
-          {data.map((dia, i) => {
-            const altura = Math.max(7, Math.round((dia.ganancias / max) * 100));
-            const [, mes, diaMes] = dia.fecha.split('-');
-            const mostrar = !largo || i % paso === 0;
-            const etiqueta = largo ? `${Number(diaMes)}/${Number(mes)}` : Number(diaMes);
-            return (
-              <div className="bar-slot" key={dia.fecha} title={`${dia.fecha}: ${formatoCLP(dia.ganancias)}`}>
-                <div className="bar-track">
-                  <div className="bar-total" style={{ height: `${altura}%` }}>
-                    <div className="bar-highlight" />
-                    <div className="bar-light" />
-                  </div>
-                </div>
-                <span className="bar-tick" style={largo ? { whiteSpace: 'nowrap' } : undefined}>
-                  {mostrar ? etiqueta : '\u00a0'}
-                </span>
-              </div>
-            );
-          })}
+      <p className="ga-income-note">Fecha de venta · Desliza horizontalmente para ver todos los días.</p>
+    </div>
+  );
+}
+
+export function GraficoGanancias({ data }) {
+  return (
+    <section className="report-panel chart-panel ga-income-panel" aria-labelledby="ganancias-heading">
+      <div className="chart-heading">
+        <div className="chart-heading-icon" aria-hidden="true"><ChartNoAxesColumnIncreasing size={23} strokeWidth={2.3} /></div>
+        <div className="chart-heading-copy">
+          <h2 id="ganancias-heading">Ganancias por día</h2>
+          <p className="panel-description">Ingresos diarios de ventas confirmadas (CLP)</p>
         </div>
-      ) : <div className="panel-empty">No hay servicios o ventas registradas para ese período.</div>}
+      </div>
+      <BarrasIngresos data={data} />
     </section>
   );
 }
@@ -66,6 +81,7 @@ export function GraficoServicios({ data }) {
             <div className="service-item" key={servicio.nombre}>
               <span className="service-title">{servicio.nombre}</span>
               <div className="service-track">
+                {/* El porcentaje que llega del backend define el ancho de la barra. */}
                 <span  style={{ width: `${servicio.porcentaje}%` }} />
               </div>
               <span className="service-percent">{servicio.porcentaje}%</span>

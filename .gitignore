@@ -35,3 +35,9 @@ gestantonia_*.sqlite3
 # Solo se versiona el script de despliegue (el servidor lo descarga desde main).
 deploy/*
 !deploy/deploy_gestantonia.sh
+
+# Resultados de las pruebas de rendimiento (Locust)
+testing/*.csv
+testing/*.xlsx
+testing/resultados_locust/
+*.csv
