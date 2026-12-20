@@ -1,5 +1,5 @@
 // 3.8c · Edson: especialistas por local (versión React de la pantalla Django 2.4). Solo la administradora.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Pencil, Plus, Power, Search, Users } from "lucide-react";
 import { Sidebar } from "../../../components/Sidebar";
@@ -81,16 +81,19 @@ export function Especialistas() {
     setParams(Object.fromEntries(Object.entries(nuevos).filter(([c, v]) => v && !(c === "estado" && v === "activas"))));
   };
 
-  // Si cambian el local en el encabezado, el listado pasa a ese local
-  const [encabezadoPrevio, setEncabezadoPrevio] = useState(sucursalEncabezado);
-  if (sucursalEncabezado !== encabezadoPrevio) {
-    setEncabezadoPrevio(sucursalEncabezado);
-    if (sucursalEncabezado && String(sucursalEncabezado) !== local) {
-      setCargando(true);
-      setParams(Object.fromEntries(Object.entries({ local: String(sucursalEncabezado), estado })
-        .filter(([c, v]) => v && !(c === "estado" && v === "activas"))));
-    }
-  }
+  // Si cambian el local en el encabezado, el listado pasa a ese local (se hace en un efecto porque
+  // cambia la dirección de la página; solo reacciona al cambio, no al entrar)
+  const encabezadoPrevio = useRef(sucursalEncabezado);
+  useEffect(() => {
+    if (sucursalEncabezado === encabezadoPrevio.current) return;
+    encabezadoPrevio.current = sucursalEncabezado;
+    if (!sucursalEncabezado || String(sucursalEncabezado) === params.get("local")) return;
+    setParams((actuales) => {
+      const nuevos = new URLSearchParams(actuales);
+      nuevos.set("local", String(sucursalEncabezado));
+      return nuevos;
+    });
+  }, [sucursalEncabezado, params, setParams]);
 
   // Conteos por estado (del local elegido) y lista filtrada por estado, cargo y búsqueda
   const cuenta = {

@@ -13,7 +13,7 @@ from .excel_comisiones import construir_excel_comisiones
 from catalogo.models import Servicio
 from usuarios.models import Usuario
 
-from .comisiones import porcentaje_comision
+from .models import EspecialistaServicio
 from .permissions import EsAdministrador, EsRecepcionista
 from .reporte_comisiones import ErrorComisiones, construir_comisiones, leer_filtros
 
@@ -74,8 +74,13 @@ class PorcentajesServicioView(APIView):
         else:
             especialistas = especialistas.filter(local_id=request.user.local_id) if request.user.local_id \
                 else especialistas.none()
+        # Misma regla que porcentaje_comision() (lo que Ventas guarda al confirmar), pero con una sola
+        # consulta para todas: el % del servicio si está asignado; si no, la comisión base.
+        asignados = dict(EspecialistaServicio.objects.filter(servicio=servicio, especialista__in=especialistas)
+                         .values_list("especialista_id", "porcentaje_comision"))
         porcentajes = []
         for e in especialistas:
-            porcentaje, configurado = porcentaje_comision(e, servicio)
+            configurado = e.pk in asignados
+            porcentaje = asignados[e.pk] if configurado else (e.porcentaje_comision or 0)
             porcentajes.append({"especialista": e.pk, "porcentaje": float(porcentaje), "configurado": configurado})
         return Response({"servicio": servicio.pk, "porcentajes": porcentajes})

@@ -165,3 +165,12 @@ class PorcentajesServicioTests(BaseComisiones):
         self.assertEqual(self.client.get(self.URL_P, {"servicio": 99999}).status_code, 404)
         r = self.client.get(self.URL_P, {"servicio": self.lifting.pk})
         self.assertEqual({p["especialista"] for p in r.data["porcentajes"]}, {self.fernanda.pk, self.liz.pk})
+
+    def test_da_lo_mismo_que_la_funcion_que_usa_ventas(self):
+        from reservas.comisiones import porcentaje_comision
+        self.client.force_authenticate(self.admin)
+        for servicio in (self.manicura, self.lifting):
+            r = self.client.get(self.URL_P, {"servicio": servicio.pk})
+            for p in r.data["porcentajes"]:
+                esperado, configurado = porcentaje_comision(Usuario.objects.get(pk=p["especialista"]), servicio)
+                self.assertEqual((p["porcentaje"], p["configurado"]), (float(esperado), configurado))

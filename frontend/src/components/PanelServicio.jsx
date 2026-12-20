@@ -41,18 +41,22 @@ export function PanelServicio({ servicios, setServicios }) {
   // Aviso de comisión (Reservas · Edson, acordado con el equipo de Ventas): al elegir el servicio se pide
   // el % de cada especialista. Si la elegida no tiene % para ese servicio, se avisa que se usará su
   // comisión base. Solo informa: la venta se puede guardar igual. Si la consulta falla, no se muestra nada.
-  const [porcentajes, setPorcentajes] = useState({});   // { idEspecialista: { porcentaje, configurado } }
+  // { servicio, mapa: { idEspecialista: { porcentaje, configurado } } }: el mapa solo se usa si es del
+  // servicio elegido ahora, así al cambiar de servicio no se muestran por un instante los % del anterior
+  const [consulta, setConsulta] = useState({ servicio: null, mapa: {} });
   useEffect(() => {
     if (!servicioElegido?.id) return undefined;
     let vigente = true;
-    obtenerPorcentajesServicio(servicioElegido.id)
+    const servicio = servicioElegido.id;
+    obtenerPorcentajesServicio(servicio)
       .then(({ data }) => {
         if (!vigente) return;
-        setPorcentajes(Object.fromEntries(data.porcentajes.map((p) => [String(p.especialista), p])));
+        setConsulta({ servicio, mapa: Object.fromEntries(data.porcentajes.map((p) => [String(p.especialista), p])) });
       })
-      .catch(() => vigente && setPorcentajes({}));
+      .catch(() => vigente && setConsulta({ servicio, mapa: {} }));
     return () => { vigente = false; };
   }, [servicioElegido?.id]);
+  const porcentajes = servicioElegido?.id && consulta.servicio === servicioElegido.id ? consulta.mapa : {};
   const comisionElegida = servicioElegido?.id && especialista ? porcentajes[String(especialista)] : undefined;
   const nombreElegida = presentes.find((e) => String(e.id) === String(especialista))?.nombre;
 
