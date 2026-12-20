@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Pencil, Plus, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Pencil, Plus, Sparkles, TriangleAlert } from "lucide-react";
 import { useDatos } from "../hooks/useDatos";
 import { obtenerServiciosVenta, obtenerTrabajadorasVenta } from "../api/ventas.api";
+import { obtenerPorcentajesServicio } from "../api/reservas.api";
 
 const clp = (n) =>
   new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(n);
@@ -36,6 +37,24 @@ export function PanelServicio({ servicios, setServicios }) {
   ];
   const servicioElegido = catalogo.find((s) => String(s.id) === String(elegido));
   const esOtro = esServicioOtro(servicioElegido);
+
+  // Aviso de comisión (Reservas · Edson, acordado con el equipo de Ventas): al elegir el servicio se pide
+  // el % de cada especialista. Si la elegida no tiene % para ese servicio, se avisa que se usará su
+  // comisión base. Solo informa: la venta se puede guardar igual. Si la consulta falla, no se muestra nada.
+  const [porcentajes, setPorcentajes] = useState({});   // { idEspecialista: { porcentaje, configurado } }
+  useEffect(() => {
+    if (!servicioElegido?.id) return undefined;
+    let vigente = true;
+    obtenerPorcentajesServicio(servicioElegido.id)
+      .then(({ data }) => {
+        if (!vigente) return;
+        setPorcentajes(Object.fromEntries(data.porcentajes.map((p) => [String(p.especialista), p])));
+      })
+      .catch(() => vigente && setPorcentajes({}));
+    return () => { vigente = false; };
+  }, [servicioElegido?.id]);
+  const comisionElegida = servicioElegido?.id && especialista ? porcentajes[String(especialista)] : undefined;
+  const nombreElegida = presentes.find((e) => String(e.id) === String(especialista))?.nombre;
 
   const limpiar = () => {
     setEditandoUid(null);
@@ -241,9 +260,19 @@ export function PanelServicio({ servicios, setServicios }) {
                 {presentes.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.nombre}
+                    {servicioElegido && porcentajes[String(e.id)]?.configurado === false ? " (sin % para este servicio)" : ""}
                   </option>
                 ))}
               </select>
+              {comisionElegida?.configurado === false && (
+                <p role="status" className="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-base text-amber-800">
+                  <TriangleAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {nombreElegida ?? "Esta especialista"} no tiene un % asignado para {servicioElegido.nombre}: se usará
+                    su comisión base ({comisionElegida.porcentaje.toLocaleString("es-CL")} %). Puedes guardar la venta igual.
+                  </span>
+                </p>
+              )}
               {errores.especialista && <p className="mt-1 text-base text-red-600">{errores.especialista}</p>}
               {errorTrabajadoras && <p className="mt-1 text-base text-red-600">No se pudo cargar la lista de especialistas.</p>}
             </div>

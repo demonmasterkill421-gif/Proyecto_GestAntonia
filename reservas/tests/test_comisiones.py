@@ -18,7 +18,8 @@ CHILE = ZoneInfo("America/Santiago")
 PERIODO = {"desde": "2026-10-01", "hasta": "2026-10-31"}
 
 
-class ComisionesTests(APITestCase):
+class BaseComisiones(APITestCase):
+    """Datos comunes: dos locales, dos servicios, una recepcionista y dos especialistas."""
     def setUp(self):
         self.mall = Local.objects.create(nombre="Local Mall", ubicacion="Mall")
         self.centro = Local.objects.create(nombre="Local Centro", ubicacion="Centro")
@@ -54,6 +55,8 @@ class ComisionesTests(APITestCase):
     def fila(self, datos, trabajadora):
         return next(e for e in datos["especialistas"] if e["id"] == trabajadora.pk)
 
+
+class ComisionesTests(BaseComisiones):
     # ------------------------------------------------------------------ permisos
     def test_sin_token_401(self):
         self.assertEqual(self.client.get(URL).status_code, 401)
@@ -137,3 +140,28 @@ class ComisionesTests(APITestCase):
         libro = load_workbook(BytesIO(r.content))
         self.assertEqual(libro.sheetnames, ["Resumen", "Detalle"])
         self.assertEqual(libro["Resumen"]["E2"].value, 2000)
+
+
+class PorcentajesServicioTests(BaseComisiones):
+    """Aviso de Registrar venta: % de cada especialista en un servicio (sin bloquear la venta)."""
+    URL_P = "/api/reservas/comisiones/porcentajes/"
+
+    def test_marca_quien_usa_la_comision_base(self):
+        otra = self.usuario("camila", Usuario.Rol.TRABAJADOR, self.mall, first_name="Camila", porcentaje_comision=12)
+        self.client.force_authenticate(self.recep)
+        r = self.client.get(self.URL_P, {"servicio": self.manicura.pk})
+        self.assertEqual(r.status_code, 200)
+        por_id = {p["especialista"]: p for p in r.data["porcentajes"]}
+        self.assertEqual(por_id[self.fernanda.pk], {"especialista": self.fernanda.pk, "porcentaje": 20.0, "configurado": True})
+        self.assertEqual(por_id[otra.pk], {"especialista": otra.pk, "porcentaje": 12.0, "configurado": False})
+        self.assertNotIn(self.liz.pk, por_id)            # la recepcionista solo ve su local
+
+    def test_permisos_y_servicio_invalido(self):
+        self.assertEqual(self.client.get(self.URL_P, {"servicio": self.manicura.pk}).status_code, 401)
+        self.client.force_authenticate(self.fernanda)
+        self.assertEqual(self.client.get(self.URL_P, {"servicio": self.manicura.pk}).status_code, 403)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get(self.URL_P, {"servicio": "1 OR 1=1"}).status_code, 400)
+        self.assertEqual(self.client.get(self.URL_P, {"servicio": 99999}).status_code, 404)
+        r = self.client.get(self.URL_P, {"servicio": self.lifting.pk})
+        self.assertEqual({p["especialista"] for p in r.data["porcentajes"]}, {self.fernanda.pk, self.liz.pk})

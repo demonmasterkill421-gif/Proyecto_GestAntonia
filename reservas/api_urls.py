@@ -6,7 +6,7 @@ se monta en /api/ (sus rutas son ventas/..., así que no se pisan).
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from .api_comisiones import ComisionesExcelView, ComisionesView
+from .api_comisiones import ComisionesExcelView, ComisionesView, PorcentajesServicioView
 
 from .api_views import (AgendaView, AusenciaViewSet, ClienteViewSet, EspecialistaViewSet, LocalViewSet, MiAgendaView, ReservaViewSet,
                         ServicioViewSet)
@@ -24,4 +24,5 @@ urlpatterns = [
     path("mi-agenda/", MiAgendaView.as_view(), name="api-mi-agenda"),
     path("comisiones/", ComisionesView.as_view(), name="api-comisiones"),
     path("comisiones/excel/", ComisionesExcelView.as_view(), name="api-comisiones-excel"),
+    path("comisiones/porcentajes/", PorcentajesServicioView.as_view(), name="api-comisiones-porcentajes"),
 ] + router.urls
