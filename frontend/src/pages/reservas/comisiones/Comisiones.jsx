@@ -5,7 +5,7 @@ import { Fragment, useEffect, useState } from "react";
 import { BadgeDollarSign, ChevronDown, ChevronUp, Download, Search, TriangleAlert } from "lucide-react";
 import { Sidebar } from "../../../components/Sidebar";
 import { useTitulo } from "../../../hooks/useTitulo";
-import { leerSucursalId, useSucursales } from "../../../hooks/useSucursal";
+import { guardarSucursalId, leerSucursalId, useSucursalId, useSucursales } from "../../../hooks/useSucursal";
 import { descargarComisiones, obtenerComisiones } from "../../../api/reservas.api";
 import { mensajeGeneral } from "../especialistas/utilidades";
 import {
@@ -49,6 +49,18 @@ export function Comisiones() {
   const [rango, setRango] = useState(() => rangoDelMes(mesActual()));
   // Valor inicial: el local elegido en el encabezado. "" = las tres sucursales.
   const [local, setLocal] = useState(() => String(leerSucursalId() ?? ""));
+  // Si cambian el local en el encabezado, la pantalla pasa a ese local (antes solo se leía al entrar)
+  const sucursalEncabezado = useSucursalId();
+  const [encabezadoPrevio, setEncabezadoPrevio] = useState(sucursalEncabezado);
+  if (sucursalEncabezado !== encabezadoPrevio) {
+    setEncabezadoPrevio(sucursalEncabezado);
+    if (sucursalEncabezado) setLocal(String(sucursalEncabezado));
+  }
+  // Elegir un local aquí también cambia el del encabezado ("" = todas las sucursales no lo toca)
+  const cambiarLocal = (valor) => {
+    setLocal(valor);
+    if (valor) guardarSucursalId(Number(valor));
+  };
 
   const [datos, setDatos] = useState(null);
   const [cargando, setCargando] = useState(true);
@@ -161,7 +173,7 @@ export function Comisiones() {
           )}
           <div>
             <label htmlFor="filtro-local" className={ETIQUETA}>Sucursal</label>
-            <select id="filtro-local" value={local} onChange={(e) => setLocal(e.target.value)} className={CAMPO}>
+            <select id="filtro-local" value={local} onChange={(e) => cambiarLocal(e.target.value)} className={CAMPO}>
               <option value="">Todas las sucursales</option>
               {sucursales.map((s) => (
                 <option key={s.id} value={s.id}>{s.nombre}</option>
