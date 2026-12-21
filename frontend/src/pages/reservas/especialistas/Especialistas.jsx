@@ -1,10 +1,11 @@
 // 3.8c · Edson: especialistas por local (versión React de la pantalla Django 2.4). Solo la administradora.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Pencil, Plus, Power, Search, Users } from "lucide-react";
 import { Sidebar } from "../../../components/Sidebar";
 import { useTitulo } from "../../../hooks/useTitulo";
 import { listarLocales } from "../../../api/locales.api";
+import { guardarSucursalId, useSucursalId } from "../../../hooks/useSucursal";
 import { activarEspecialista, desactivarEspecialista, listarEspecialistas } from "../../../api/reservas.api";
 import { CARGOS, etiquetaCargo, mensajeGeneral, mostrarPorcentaje } from "./utilidades";
 import { ModalReservas } from "../comun/ModalReservas";
@@ -29,7 +30,11 @@ export function Especialistas() {
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
-  const local = params.get("local") ?? "";            // "" = todos los locales
+  // Local elegido: el de la dirección (?local=) o, si no hay, el del selector del encabezado.
+  // "todos" = todos los locales. Al cambiar el local en el encabezado, el listado lo sigue.
+  const sucursalEncabezado = useSucursalId();
+  const local = params.get("local") ?? (sucursalEncabezado ? String(sucursalEncabezado) : "todos");
+  const todos = local === "todos";
   const estado = params.get("estado") ?? "activas";   // activas · inactivas · todas
   const [busqueda, setBusqueda] = useState("");
   const [cargo, setCargo] = useState("");
@@ -57,7 +62,7 @@ export function Especialistas() {
   const [recarga, setRecarga] = useState(0);
   useEffect(() => {
     let vigente = true;                               // evita mostrar una respuesta vieja si se cambia de filtro rápido
-    listarEspecialistas(local || undefined)
+    listarEspecialistas(local === "todos" ? undefined : local)
       .then(({ data }) => vigente && (setEspecialistas(data), setError("")))
       .catch((e) => vigente && setError(mensajeGeneral(e)))
       .finally(() => vigente && setCargando(false));
@@ -68,9 +73,27 @@ export function Especialistas() {
   const cambiarFiltro = (clave, valor) => {
     const nuevos = { local, estado };
     nuevos[clave] = valor;
-    if (clave === "local") setCargando(true);
+    if (clave === "local") {
+      setCargando(true);
+      // Elegir un local aquí también cambia el del encabezado, para que las demás pantallas lo sigan
+      if (valor !== "todos") guardarSucursalId(Number(valor));
+    }
     setParams(Object.fromEntries(Object.entries(nuevos).filter(([c, v]) => v && !(c === "estado" && v === "activas"))));
   };
+
+  // Si cambian el local en el encabezado, el listado pasa a ese local (se hace en un efecto porque
+  // cambia la dirección de la página; solo reacciona al cambio, no al entrar)
+  const encabezadoPrevio = useRef(sucursalEncabezado);
+  useEffect(() => {
+    if (sucursalEncabezado === encabezadoPrevio.current) return;
+    encabezadoPrevio.current = sucursalEncabezado;
+    if (!sucursalEncabezado || String(sucursalEncabezado) === params.get("local")) return;
+    setParams((actuales) => {
+      const nuevos = new URLSearchParams(actuales);
+      nuevos.set("local", String(sucursalEncabezado));
+      return nuevos;
+    });
+  }, [sucursalEncabezado, params, setParams]);
 
   // Conteos por estado (del local elegido) y lista filtrada por estado, cargo y búsqueda
   const cuenta = {
@@ -125,7 +148,7 @@ export function Especialistas() {
           <div>
             <h2 className="text-xl font-bold text-[#1f1218] sm:text-2xl">Listado de especialistas</h2>
             <p className="text-base font-medium text-[#9c2d7b]">
-              {cuenta.activas} activas · {cuenta.inactivas} inactivas{local ? "" : " · todos los locales"}
+              {cuenta.activas} activas · {cuenta.inactivas} inactivas{todos ? " · todos los locales" : ""}
             </p>
           </div>
         </div>
@@ -163,7 +186,7 @@ export function Especialistas() {
           <div>
             <label htmlFor="filtro-local" className={ETIQUETA}>Local</label>
             <select id="filtro-local" value={local} onChange={(ev) => cambiarFiltro("local", ev.target.value)} className={CAMPO}>
-              <option value="">Todos los locales</option>
+              <option value="todos">Todos los locales</option>
               {locales.map((l) => (
                 <option key={l.id} value={l.id}>{l.nombre}</option>
               ))}
@@ -276,7 +299,7 @@ export function Especialistas() {
           <PanelFormEspecialista
             key={formulario.id ?? "nueva"}
             id={formulario.id}
-            localInicial={local}
+            localInicial={todos ? "" : local}
             onGuardado={(texto) => {
               setFormulario(null);
               setError("");

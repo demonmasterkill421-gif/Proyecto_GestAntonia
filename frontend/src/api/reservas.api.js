@@ -48,3 +48,8 @@ export const descargarComisiones = async (filtros) => {
   const { data } = await api.get(`${R}/comisiones/excel/`, { params: filtros, responseType: "blob" });
   return data;
 };
+
+// Aviso en Registrar venta (Ventas): % de comisión de cada especialista para un servicio.
+// configurado=false → no tiene % para ese servicio y se usará su comisión base. Solo informa, no bloquea.
+export const obtenerPorcentajesServicio = (servicio) =>
+  api.get(`${R}/comisiones/porcentajes/`, { params: { servicio } });

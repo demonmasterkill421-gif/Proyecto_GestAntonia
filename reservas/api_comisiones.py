@@ -2,6 +2,7 @@
 
 GET /api/reservas/comisiones/?desde=AAAA-MM-DD&hasta=AAAA-MM-DD&local=1        datos para la pantalla
 GET /api/reservas/comisiones/excel/?desde=...&hasta=...&local=...               el mismo contenido en Excel
+GET /api/reservas/comisiones/porcentajes/?servicio=<id>    % de cada especialista para ese servicio (aviso en Ventas)
 """
 from django.http import HttpResponse
 from rest_framework.permissions import IsAuthenticated
@@ -9,7 +10,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .excel_comisiones import construir_excel_comisiones
-from .permissions import EsAdministrador
+from catalogo.models import Servicio
+from usuarios.models import Usuario
+
+from .models import EspecialistaServicio
+from .permissions import EsAdministrador, EsRecepcionista
 from .reporte_comisiones import ErrorComisiones, construir_comisiones, leer_filtros
 
 
@@ -43,3 +48,39 @@ class ComisionesExcelView(_BaseComisiones):
         respuesta["Content-Disposition"] = (
             f'attachment; filename="Comisiones_{nombre}_{periodo["desde"]}_al_{periodo["hasta"]}.xlsx"')
         return respuesta
+
+
+class PorcentajesServicioView(APIView):
+    """Para el aviso de Registrar venta: qué % de comisión tendrá cada especialista en un servicio.
+
+    configurado=False significa que la especialista no tiene un % para ese servicio en Especialistas
+    y se usará su comisión base. Solo informa: la venta no se bloquea (la comisión base es el respaldo
+    acordado). Recepcionista: especialistas activas de su local; administradora: todas o ?local=<id>.
+    """
+    permission_classes = [IsAuthenticated, EsRecepcionista]
+
+    def get(self, request):
+        valor = request.query_params.get("servicio", "")
+        if not valor.isdecimal():
+            return Response({"detail": "Indique el servicio."}, status=400)
+        servicio = Servicio.objects.filter(pk=int(valor)).first()
+        if servicio is None:
+            return Response({"detail": "El servicio no existe."}, status=404)
+        especialistas = Usuario.objects.filter(rol=Usuario.Rol.TRABAJADOR, is_active=True)
+        if request.user.es_administrador:
+            local = request.query_params.get("local", "")
+            if local.isdecimal():
+                especialistas = especialistas.filter(local_id=int(local))
+        else:
+            especialistas = especialistas.filter(local_id=request.user.local_id) if request.user.local_id \
+                else especialistas.none()
+        # Misma regla que porcentaje_comision() (lo que Ventas guarda al confirmar), pero con una sola
+        # consulta para todas: el % del servicio si está asignado; si no, la comisión base.
+        asignados = dict(EspecialistaServicio.objects.filter(servicio=servicio, especialista__in=especialistas)
+                         .values_list("especialista_id", "porcentaje_comision"))
+        porcentajes = []
+        for e in especialistas:
+            configurado = e.pk in asignados
+            porcentaje = asignados[e.pk] if configurado else (e.porcentaje_comision or 0)
+            porcentajes.append({"especialista": e.pk, "porcentaje": float(porcentaje), "configurado": configurado})
+        return Response({"servicio": servicio.pk, "porcentajes": porcentajes})
